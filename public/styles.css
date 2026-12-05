@@ -67,6 +67,13 @@ a:hover{color:var(--gold)}
 small{font-size:.8rem}
 ::selection{background:rgba(124,58,237,.45);color:#fff}
 
+/* ---------- scrollbars ---------- */
+*{scrollbar-width:thin;scrollbar-color:rgba(245,241,234,.18) transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(245,241,234,.16);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(245,241,234,.3);background-clip:padding-box}
+
 /* ---------- shell ---------- */
 .shell{
   position:relative;z-index:1;
@@ -229,7 +236,7 @@ small{font-size:.8rem}
   box-shadow:0 14px 34px -16px rgba(124,58,237,.9), inset 0 1px 0 rgba(255,255,255,.2);
 }
 .btn.primary:hover{box-shadow:0 18px 40px -16px rgba(124,58,237,1), inset 0 1px 0 rgba(255,255,255,.26)}
-.btn.ghost{background:transparent;border-color:var(--line)}
+.btn.ghost{background:transparent;border-color:var(--line-2);color:var(--ivory)}
 .btn.ghost:hover{background:var(--panel)}
 .btn.danger{color:var(--danger);border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.08)}
 .btn.danger:hover{background:rgba(251,113,133,.16)}
@@ -514,3 +521,7 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
   padding:0 clamp(18px,4vw,52px) 44px;
 }
 .site-foot .founder-block{margin-top:8px}
+
+/* the auto-tag action keeps a quiet outline, never a filled light chip */
+#auto-tags{background:rgba(124,58,237,.14);border:1px solid rgba(124,58,237,.4);color:#e9dcff}
+#auto-tags:hover{background:rgba(124,58,237,.24);border-color:rgba(124,58,237,.6)}
