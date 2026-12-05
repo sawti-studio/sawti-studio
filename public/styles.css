@@ -81,7 +81,10 @@ small{font-size:.8rem}
   border-inline-end:1px solid var(--line);
   backdrop-filter:blur(14px);
 }
-.brand{display:flex;align-items:center;gap:12px;padding:2px 4px 16px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;padding:2px 4px 16px;border-bottom:1px solid var(--line);min-width:0;overflow:hidden}
+.brand > div:not(.brand-mark){min-width:0;overflow:hidden}
+.brand strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand strong{display:block;font-size:1.02rem;font-weight:800;letter-spacing:.01em}
 .brand strong em{font-style:normal;color:var(--gold);font-weight:600}
 .brand small{display:block;color:var(--ivory-faint);font-size:.72rem;margin-top:2px}
@@ -141,7 +144,7 @@ small{font-size:.8rem}
 .user-meta b{display:block;font-size:.84rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .user-meta small{display:block;color:var(--ivory-faint);font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:start}
 .user-menu{
-  position:absolute;bottom:96px;inset-inline:16px;z-index:40;
+  position:absolute;bottom:96px;inset-inline:12px;z-index:40;max-height:min(520px,70vh);overflow:auto;
   background:var(--navy-3);border:1px solid var(--line-2);border-radius:var(--r);
   box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;gap:10px;
 }
@@ -308,7 +311,8 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
 @keyframes toast-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 
 /* ---------- studio ---------- */
-.ws{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+/* aside (.ws-side) is first in the markup, so it takes the fixed track */
+.ws{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px;align-items:start}
 .ws-main{display:flex;flex-direction:column;gap:16px}
 .ws-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:24px}
 .ws-block{border-top:1px solid var(--line);padding-top:14px}
