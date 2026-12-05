@@ -240,6 +240,8 @@ function renderChrome() {
       q.hidden = false;
       $('#quota-text').textContent = qq.unlimited ? '∞' : `${fmtNum(qq.chars.left)} / ${fmtNum(qq.chars.limit)}`;
       $('#quota-bar').style.width = qq.unlimited ? '100%' : Math.max(0, Math.min(100, qq.chars.limit ? (qq.chars.left / qq.chars.limit) * 100 : 0)) + '%';
+      const ql = $('#quota-label');
+      if (ql) ql.textContent = isEn() ? 'Daily quota' : 'حصتك اليومية';
     } else {
       q.hidden = true;
     }
