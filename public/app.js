@@ -1112,6 +1112,8 @@ function viewVoice() {
 /* ---------------- cloning flow ---------------- */
 function viewClone() {
   const clone = state.me.clone;
+  /* the owner runs the platform: no one-clone cap and no free-tier caveats for him */
+  const owner = state.me?.user?.role === 'admin';
   const ready = state.me.cloneEngine !== 'demo';
   main.innerHTML = `
     <section class="page-head">
@@ -1122,7 +1124,7 @@ function viewClone() {
       <button type="button" data-ctab="pro" class="soon-tab" disabled aria-disabled="true">استنساخ احترافي<small>Coming Soon</small></button>
     </div>
     <div class="card" id="new-sample" data-cpane="free">
-      ${clone ? `<div class="notice info" style="margin-bottom:14px">
+      ${(clone && !owner) ? `<div class="notice info" style="margin-bottom:14px">
         <span>عندك استنساخ واحد بالفعل (${esc(clone.name || '')}). تقدر تجرّب الطريقتين وتشوف العينة، وإعادة الاستنساخ تحتاج ضبط الصوت من إدارة المنصة.</span>
         <a href="#/voice" class="btn ghost">صوتك المستنسخ</a>
       </div>` : ''}
@@ -1173,9 +1175,9 @@ function viewClone() {
       <label class="check"><input type="checkbox" id="consent" />
         <span>أؤكد أن هذا الصوت صوتي، وأن لي الحق في استخدامه، وأوافق على استنساخه واستخدامه لتوليد تعليق صوتي على هذه المنصة.</span>
       </label>
-      <div class="notice info" id="free-clone-note" style="margin-top:12px">
-        <span><b>الاستنساخ المجاني مجاني بالكامل.</b> وممكن تحصل فيه مشاكل مؤقتة في الجودة أو توقّف وقت الضغط، والجودة المدفوعة أعلى. جرّبه براحتك، ولو محتاج أعلى جودة اختار «استنساخ احترافي».</span>
-      </div>
+      ${owner ? '' : `<div class="notice info" id="free-clone-note" style="margin-top:12px">
+        <span>الاستنساخ قيد التطوير، وممكن تحصل مشاكل مؤقتة في الاستنساخ.</span>
+      </div>`}
       <div class="row" style="margin-top:14px">
         <button class="btn primary" id="clone-btn" type="button">استنساخ</button>
         <span class="hint" id="clone-status"></span>
@@ -1206,7 +1208,7 @@ function viewClone() {
     </div>
     <div class="card" id="clone-pro" data-cpane="pro" hidden>
       <h2 style="margin:0 0 8px">استنساخ احترافي</h2>
-      <p class="hint" style="margin:0 0 14px">ابعت تسجيل صوتك على واتساب، ونجهّز لك استنساخ بجودة أعلى يدوياً — من غير رفع ملفات ولا تسجيل من الموقع.</p>
+      <p class="hint" style="margin:0 0 14px">ابعت تسجيل صوتك على واتساب، ونجهّز لك استنساخك يدوياً — من غير رفع ملفات ولا تسجيل من الموقع.</p>
       <button class="btn primary wa-clone" type="button" disabled aria-disabled="true">
         ابعت تسجيلك على واتساب
       </button>

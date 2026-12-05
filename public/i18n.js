@@ -11,6 +11,7 @@
    translates whatever the views render next. */
 
 const DICT = {
+  'الاستنساخ قيد التطوير، وممكن تحصل مشاكل مؤقتة في الاستنساخ.': 'Cloning is under development, and you may hit temporary issues with cloning.',
   /* shell */
   'صوتي ستوديو': 'Vela Voice Studio',
   'تعليق صوتي واستنساخ أصوات': 'Voiceover and voice cloning',
@@ -86,9 +87,8 @@ const DICT = {
   'اسم الصوت': 'Voice name',
   'اللهجة': 'Dialect',
   'التسجيل من ٣٠ ثانية لدقيقتين، في مكان هادي، بصوتك الطبيعي.': '30 seconds to 2 minutes, in a quiet place, in your natural voice.',
-  'ابعت تسجيل صوتك على واتساب، ونجهّز لك استنساخ بجودة أعلى يدوياً — من غير رفع ملفات ولا تسجيل من الموقع.': 'Send your recording on WhatsApp and we prepare a higher-quality clone by hand, with no uploads and no recording on the site.',
+  'ابعت تسجيل صوتك على واتساب، ونجهّز لك استنساخك يدوياً — من غير رفع ملفات ولا تسجيل من الموقع.': 'Send your recording on WhatsApp and we prepare your clone by hand, with no uploads and no recording on the site.',
   'Coming Soon — بيفتح أول ما محرك الاستنساخ الاحترافي يتوصل.': 'Coming Soon — it opens once the professional cloning engine is connected.',
-  'الاستنساخ المجاني مجاني بالكامل. وممكن تحصل فيه مشاكل مؤقتة في الجودة أو توقّف وقت الضغط، والجودة المدفوعة أعلى. جرّبه براحتك، ولو محتاج أعلى جودة اختار «استنساخ احترافي».': 'Free cloning is completely free. It may have temporary quality problems or pause under load, and paid quality is higher. Try it freely, and pick Professional cloning if you need the best quality.',
   'فشل': 'Failed',
   'جارٍ استنساخ صوتك': 'Cloning your voice',
   'رفع العينة': 'Uploading the sample',
@@ -103,7 +103,6 @@ const DICT = {
   'مغربية': 'Moroccan', 'إنجليزي': 'English', 'مصرية': 'Egyptian', 'سعودية': 'Saudi',
   'شامية': 'Levantine', 'عراقية': 'Iraqi', 'فصحى': 'Standard Arabic',
   'الاستنساخ المجاني مجاني بالكامل.': 'Free cloning is completely free.',
-  'وممكن تحصل فيه مشاكل مؤقتة في الجودة أو توقّف وقت الضغط، والجودة المدفوعة أعلى. جرّبه براحتك، ولو محتاج أعلى جودة اختار «استنساخ احترافي».': 'It may have temporary quality problems or pause under load, and paid quality is higher. Try it freely, and pick Professional cloning if you need the best quality.',
   'حكّاء وراوٍ': 'Narrator', 'دعم فني': 'Support', 'مقدّم فيديو وتدريب': 'Presenter & training',
   'مستشار موثوق': 'Trusted advisor', 'كونسيرج ومساعد تنفيذي': 'Concierge', 'خدمة عملاء': 'Customer service',
   'إعلاني تجاري': 'Commercial', 'مذيع وبودكاست': 'Broadcaster & podcast', 'رفيق ومساعد رقمي': 'Digital companion',
