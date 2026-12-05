@@ -36,3 +36,30 @@ Until then the interface treats an absent engine as a state, not an error.
 
 `scripts/i18n-gate.mjs` is the only automated check. Generation, cloning, quota
 accounting and the audio path are verified by hand.
+## The engine cannot be told a dialect
+
+`/speak` takes `language` (`ar` or `en`) and nothing finer. There is no dialect
+field, and one cloned reference cannot be re-accented by a flag. The interface
+currently offers a dialect choice, and on a cloned voice that choice is not
+reaching the engine.
+
+What would change: dialect becomes an honest property of a library voice rather
+than a control on the clone. Either the interface stops offering dialect on
+cloned voices, or the engine grows a per-dialect conditioning path (a different
+reference or an accent token) that we would then have to train or source. Until
+one of those happens, no sample set can honestly be labelled Egyptian, Gulf and
+standard from the same clone. See `docs/ENGINE-RUNBOOK.md`.
+
+## Generation depends on one long-lived HTTP request
+
+The interface calls `/api/tts`, the Worker calls the engine, and the whole thing
+rides on one connection staying open for the length of a synthesis. On CPU that
+is minutes. Every free tunnel drops it, and when it drops nothing is written, so
+the user sees a queued message and no file.
+
+What would change: the pull relay in `docs/ENGINE-RUNBOOK.md` — the engine claims
+jobs from the Worker over outbound requests and posts results back by job id.
+That removes the tunnel, the public hostname and the zone requirement in one
+move, at the cost of a job table and an interface that shows progress. Build it
+if the engine stays on Colab; skip it if the engine moves to Modal with a GPU and
+a stable URL.
