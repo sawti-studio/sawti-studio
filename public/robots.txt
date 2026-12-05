@@ -1,5 +1,5 @@
 # Vela Voice Studio — robots.txt
-# Replace https://sawti-studio.0exjcf.workers.dev with the real origin (e.g. https://velavoice.com).
+# Replace __ORIGIN__ with the real origin (e.g. https://velavoice.com).
 # The Cloudflare default file is comment-only: it declares no rules and no
 # sitemap, so this file replaces it.
 
@@ -19,4 +19,4 @@ Allow: /
 User-agent: PerplexityBot
 Allow: /
 
-Sitemap: https://sawti-studio.0exjcf.workers.dev/sitemap.xml
+Sitemap: __ORIGIN__/sitemap.xml

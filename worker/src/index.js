@@ -1128,6 +1128,64 @@ async function purgeOldAudio(env) {
   return { removed: old.length, cutoff };
 }
 
+/* Numbers on the public landing come from the library itself, never from copy:
+   a count the app cannot back is a count we do not print. */
+function arabicDigits(n) {
+  return String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+}
+function fmtNum(n, lang) {
+  const s = String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (lang === 'en') return s;
+  return s.replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]).replace(/,/g, '\u066C');
+}
+const DIALECT_EN = { eg: 'Egyptian', msa: 'Fusha', sa: 'Saudi', gulf: 'Gulf', ae: 'Emirati', kw: 'Kuwaiti',
+  qa: 'Qatari', bh: 'Bahraini', om: 'Omani', lb: 'Lebanese', sy: 'Syrian', jo: 'Jordanian', ps: 'Palestinian',
+  iq: 'Iraqi', sham: 'Levantine', ma: 'Moroccan', dz: 'Algerian', tn: 'Tunisian', ly: 'Libyan', sd: 'Sudanese',
+  ye: 'Yemeni', mr: 'Mauritanian', en: 'English' };
+function joinList(items) {
+  const a = items.filter(Boolean);
+  if (a.length <= 1) return a[0] || '';
+  return a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+}
+async function landingNumbers(env) {
+  const row = await prep(env, `SELECT count(DISTINCT dialect) AS d, count(DISTINCT style) AS s
+    FROM voices WHERE status = 'active' AND is_library = 1 AND dialect IS NOT NULL AND dialect <> ''`).get();
+  const diaRows = await prep(env, `SELECT dialect, count(*) AS c FROM voices
+    WHERE status = 'active' AND is_library = 1 AND dialect IS NOT NULL AND dialect <> ''
+    GROUP BY dialect ORDER BY c DESC`).all();
+  const clones = await getSetting(env, 'clones_per_account', '1');
+  const azureOn = String(await getSetting(env, 'azure_enabled', '0')) === '1' && !!env.AZURE_SPEECH_KEY && !!env.AZURE_SPEECH_REGION;
+  const dialectList = joinList((diaRows.results || diaRows || []).map(r => DIALECT_EN[r.dialect] || r.dialect));
+  return { dialects: Number(row.d) || 0, tones: Number(row.s) || 0, clones: Number(clones) || 1,
+    gens: QUOTA_GENS, chars: QUOTA_CHARS, seg: SEGMENT_CHARS, azureOn, dialectList };
+}
+async function renderLanding(env, html, lang, origin) {
+  const n = await landingNumbers(env);
+  const dia = fmtNum(n.dialects, lang);
+  const tone = fmtNum(n.tones, lang);
+  const clones = fmtNum(n.clones, lang);
+  const chars = fmtNum(n.chars, lang);
+  const seg = fmtNum(n.seg, lang);
+  const gens = fmtNum(n.gens, lang);
+  const engineNote = n.azureOn
+    ? (lang === 'en' ? 'Free to start. Generation runs on Azure neural voices in every dialect.' : 'البدء مجاني، والتوليد على أصوات Azure العصبية بكل لهجة.')
+    : (lang === 'en' ? `Free to start, up to ${gens} generations a day with your own Gemini key.` : `البدء مجاني، بحد ${gens} توليدات يومياً بمفتاح Gemini الخاص بك.`);
+  const engineJson = n.azureOn
+    ? (lang === 'en' ? 'Free to start, generation on Azure neural voices' : 'البدء مجاني، والتوليد على أصوات Azure العصبية')
+    : (lang === 'en' ? `Free to start with your own Gemini key, up to ${gens} generations a day` : `البدء مجاني بمفتاح Gemini الخاص بالمستخدم، بحد ${gens} توليدات يومياً`);
+  return html
+    .replaceAll('{{DIA}}', dia)
+    .replaceAll('{{TONE}}', tone)
+    .replaceAll('{{CLONES}}', clones)
+    .replaceAll('{{CHARS}}', chars)
+    .replaceAll('{{SEG}}', seg)
+    .replaceAll('{{GENS}}', gens)
+    .replaceAll('{{DIALECT_LIST}}', n.dialectList)
+    .replaceAll('__ORIGIN__', origin || '')
+    .replaceAll('{{ENGINE_NOTE}}', engineNote)
+    .replaceAll('{{ENGINE_JSON}}', engineJson);
+}
+
 export default {
   async scheduled(event, env, ctx) {
     await ready(env);
@@ -1168,7 +1226,23 @@ export default {
       };
       const target = STATIC_ROUTES[url.pathname];
       if (target) {
+        /* the landings are held behind a setting until the owner says go */
+        const isLanding = target === '/landing.html' || target === '/landing-en.html';
+        if (isLanding && String(await getSetting(env, 'landing_mode', '0')) !== '1') {
+          const shell = await env.ASSETS.fetch(new Request(new URL('/studio', url.origin).toString(), { method: 'GET', headers: req.headers }));
+          return new Response(shell.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
+        }
         const asset = await env.ASSETS.fetch(new Request(new URL(target, url.origin).toString(), { method: 'GET', headers: req.headers }));
+        const origin = 'https://' + url.host;
+        if (isLanding) {
+          const html = await renderLanding(env, await asset.text(), target === '/landing-en.html' ? 'en' : 'ar', origin);
+          return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
+        }
+        if (target === '/llms.txt' || target === '/sitemap.xml' || target === '/robots.txt') {
+          const body = await renderLanding(env, await asset.text(), 'en', origin);
+          const ct = target === '/sitemap.xml' ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8';
+          return new Response(body, { status: 200, headers: { 'content-type': ct, 'cache-control': 'no-cache' } });
+        }
         const out = new Response(asset.body, asset);
         if (!target.match(/\.(png|xml|txt)$/)) out.headers.set('cache-control', 'no-cache');
         return out;
@@ -1176,7 +1250,8 @@ export default {
       const res = await env.ASSETS.fetch(req);
       const ct = res.headers.get('content-type') || '';
       if (ct.includes('text/html')) {
-        const out = new Response(res.body, res);
+        const html = (await res.text()).replaceAll('__ORIGIN__', 'https://' + url.host);
+        const out = new Response(html, res);
         out.headers.set('cache-control', 'no-cache');
         return out;
       }

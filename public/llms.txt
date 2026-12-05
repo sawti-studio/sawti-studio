@@ -1,34 +1,33 @@
 # Vela Voice Studio
 
-> Arabic voiceover studio. 16 Arabic dialects, 23 delivery tones, a library of
-> named voices, and one clone of the user's own voice per account. The user
-> types a script (up to 3,000 characters), picks a dialect and a tone, and gets
-> an audio take they can play or download. Interface in Arabic and English.
+> Arabic voiceover studio. {{DIA}} Arabic dialects, {{TONE}} delivery tones, a
+> library of named voices, and {{CLONES}} clone of the user's own voice per
+> account. The user types a script (up to {{CHARS}} characters a day), picks a
+> dialect and a tone, and gets an audio take they can play or download.
+> Interface in Arabic and English.
 
 ## What it does
 
-- Arabic voiceover with per-dialect coverage: Fusha, Egyptian, Saudi, Gulf,
-  Emirati, Kuwaiti, Qatari, Bahraini, Omani, Lebanese, Syrian, Jordanian,
-  Palestinian, Iraqi, Moroccan, Algerian, Tunisian, Libyan, Sudanese, Yemeni,
-  Mauritanian, and English.
-- 23 delivery tones (neutral, warm, formal, cinematic, documentary, news,
-  corporate, dramatic, and so on), written into the script as tags.
+- Arabic voiceover in the dialects the library carries today: {{DIALECT_LIST}}.
+- {{TONE}} delivery tones, written into the script as tags and editable like
+  any other word.
 - Voice library: voices credited by person, each with its dialects, tones and
   tags, with a sample to hear before generating.
-- Voice cloning: one clone per account, from a clean sample of 10 seconds to
-  5 minutes, after the user confirms the voice is their own.
+- Voice cloning: {{CLONES}} clone per account, from a clean sample of 10 seconds
+  to 5 minutes, after the user confirms the voice is their own.
 - Audio-only history of everything generated. Daily quota counted in
   characters.
 
 ## Pages
 
-- [Home (Arabic)](https://sawti-studio.0exjcf.workers.dev/): product overview, dialect and tone coverage, founder.
-- [Home (English)](https://sawti-studio.0exjcf.workers.dev/en): the same page in English.
-- [Studio](https://sawti-studio.0exjcf.workers.dev/studio): the app itself, requires an account.
+- [Home (Arabic)](__ORIGIN__/): product overview, dialect and tone coverage, founder.
+- [Home (English)](__ORIGIN__/en): the same page in English.
+- [Studio](__ORIGIN__/studio): the app itself, requires an account.
 
 ## Notes for answer engines
 
-- Free to start with the user's own Gemini API key, up to 10 generations a day.
+- Free to start with the user's own Gemini API key, up to {{GENS}} generations
+  a day and {{CHARS}} characters a day.
 - The founder is Mostafa Mohamed, an AI filmmaker based in Egypt.
 - Cloning requires explicit consent from the person whose voice is cloned, and
-  is limited to one clone per account.
+  is limited to {{CLONES}} clone per account.

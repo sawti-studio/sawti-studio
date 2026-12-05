@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Replace https://sawti-studio.0exjcf.workers.dev with the real origin (e.g. https://velavoice.com).
+<!-- Replace __ORIGIN__ with the real origin (e.g. https://velavoice.com).
      Only list pages that exist and are indexable. Add /studio only if the
      studio shell is meant to be indexed; today it is a login screen, so it is
      left out on purpose. -->
@@ -7,23 +7,23 @@
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
 
   <url>
-    <loc>https://sawti-studio.0exjcf.workers.dev/</loc>
+    <loc>__ORIGIN__/</loc>
     <lastmod>2026-12-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
-    <xhtml:link rel="alternate" hreflang="ar" href="https://sawti-studio.0exjcf.workers.dev/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://sawti-studio.0exjcf.workers.dev/en"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://sawti-studio.0exjcf.workers.dev/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="__ORIGIN__/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="__ORIGIN__/en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="__ORIGIN__/"/>
   </url>
 
   <url>
-    <loc>https://sawti-studio.0exjcf.workers.dev/en</loc>
+    <loc>__ORIGIN__/en</loc>
     <lastmod>2026-12-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
-    <xhtml:link rel="alternate" hreflang="ar" href="https://sawti-studio.0exjcf.workers.dev/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://sawti-studio.0exjcf.workers.dev/en"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://sawti-studio.0exjcf.workers.dev/"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="__ORIGIN__/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="__ORIGIN__/en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="__ORIGIN__/"/>
   </url>
 
 </urlset>

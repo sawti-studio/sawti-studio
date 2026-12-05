@@ -5,30 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 
 <title>Vela Voice Studio — Arabic voiceover and voice cloning</title>
-<meta name="description" content="Arabic AI voiceover studio: 16 dialects, 23 delivery tones, a voice library, and one clone of your own voice. Type the script, hear the result." />
+<meta name="description" content="Arabic AI voiceover studio: {{DIA}} dialects, {{TONE}} delivery tones, a voice library, and one clone of your own voice. Type the script, hear the result." />
 <meta name="theme-color" content="#0B0E1D" />
 
-<!-- Set https://sawti-studio.0exjcf.workers.dev to the real origin before shipping (see SPEC.md, step 0). -->
-<link rel="canonical" href="https://sawti-studio.0exjcf.workers.dev/en" />
-<link rel="alternate" hreflang="ar" href="https://sawti-studio.0exjcf.workers.dev/" />
-<link rel="alternate" hreflang="en" href="https://sawti-studio.0exjcf.workers.dev/en" />
-<link rel="alternate" hreflang="x-default" href="https://sawti-studio.0exjcf.workers.dev/" />
+<!-- Set __ORIGIN__ to the real origin before shipping (see SPEC.md, step 0). -->
+<link rel="canonical" href="__ORIGIN__/en" />
+<link rel="alternate" hreflang="ar" href="__ORIGIN__/" />
+<link rel="alternate" hreflang="en" href="__ORIGIN__/en" />
+<link rel="alternate" hreflang="x-default" href="__ORIGIN__/" />
 
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Vela Voice Studio" />
 <meta property="og:locale" content="en_US" />
 <meta property="og:locale:alternate" content="ar_EG" />
 <meta property="og:title" content="Vela Voice Studio — Arabic voiceover and voice cloning" />
-<meta property="og:description" content="16 Arabic dialects, 23 delivery tones, a voice library. And one clone of your own voice." />
-<meta property="og:url" content="https://sawti-studio.0exjcf.workers.dev/en" />
-<meta property="og:image" content="https://sawti-studio.0exjcf.workers.dev/og-image.png" />
+<meta property="og:description" content="{{DIA}} Arabic dialects, {{TONE}} delivery tones, a voice library. And one clone of your own voice." />
+<meta property="og:url" content="__ORIGIN__/en" />
+<meta property="og:image" content="__ORIGIN__/og-image.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Vela Voice Studio — Arabic voiceover studio" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Vela Voice Studio — Arabic voiceover and voice cloning" />
-<meta name="twitter:description" content="16 Arabic dialects, 23 delivery tones, a voice library. And one clone of your own voice." />
-<meta name="twitter:image" content="https://sawti-studio.0exjcf.workers.dev/og-image.png" />
+<meta name="twitter:description" content="{{DIA}} Arabic dialects, {{TONE}} delivery tones, a voice library. And one clone of your own voice." />
+<meta name="twitter:image" content="__ORIGIN__/og-image.png" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -42,10 +42,10 @@
   "@graph": [
     {
       "@type": "Organization",
-      "@id": "https://sawti-studio.0exjcf.workers.dev/#org",
+      "@id": "__ORIGIN__/#org",
       "name": "Vela Voice Studio",
-      "url": "https://sawti-studio.0exjcf.workers.dev/",
-      "logo": "https://sawti-studio.0exjcf.workers.dev/og-image.png",
+      "url": "__ORIGIN__/",
+      "logo": "__ORIGIN__/og-image.png",
       "founder": {
         "@type": "Person",
         "name": "Mostafa Mohamed",
@@ -62,34 +62,34 @@
     },
     {
       "@type": "WebSite",
-      "@id": "https://sawti-studio.0exjcf.workers.dev/#site",
-      "url": "https://sawti-studio.0exjcf.workers.dev/",
+      "@id": "__ORIGIN__/#site",
+      "url": "__ORIGIN__/",
       "name": "Vela Voice Studio",
       "inLanguage": ["ar", "en"],
-      "publisher": { "@id": "https://sawti-studio.0exjcf.workers.dev/#org" }
+      "publisher": { "@id": "__ORIGIN__/#org" }
     },
     {
       "@type": "SoftwareApplication",
-      "@id": "https://sawti-studio.0exjcf.workers.dev/#app",
+      "@id": "__ORIGIN__/#app",
       "name": "Vela Voice Studio",
       "applicationCategory": "MultimediaApplication",
       "operatingSystem": "Web",
-      "url": "https://sawti-studio.0exjcf.workers.dev/",
+      "url": "__ORIGIN__/",
       "description": "Arabic AI voiceover and voice-cloning studio, with Arabic dialects and delivery tones.",
       "inLanguage": ["ar", "en"],
       "featureList": [
-        "Arabic voiceover in 16 dialects",
-        "23 ready delivery tones",
+        "Arabic voiceover in {{DIA}} dialects",
+        "{{TONE}} ready delivery tones",
         "Voice library with named voices",
         "Clone your own voice from one sample",
         "Audio history of everything you made"
       ],
-      "publisher": { "@id": "https://sawti-studio.0exjcf.workers.dev/#org" },
+      "publisher": { "@id": "__ORIGIN__/#org" },
       "offers": {
         "@type": "Offer",
         "price": "0",
         "priceCurrency": "USD",
-        "description": "Free to start with your own Gemini key, up to 10 generations a day."
+        "description": "{{ENGINE_JSON}}"
       }
     }
   ]
@@ -124,7 +124,7 @@
         <a class="lp-btn" href="/studio">Open the studio</a>
         <a class="lp-btn ghost" href="/studio#library">Hear the voices</a>
       </div>
-      <p class="lp-note">Free to start, up to 10 generations a day with your own Gemini key.</p>
+      <p class="lp-note">{{ENGINE_NOTE}}</p>
     </div>
   </section>
 
@@ -136,12 +136,12 @@
         <div class="lp-step">
           <span class="num">01</span>
           <b>Pick the dialect and the tone</b>
-          <p>Twenty-two Arabic dialects and thirty delivery tones, from neutral to cinematic.</p>
+          <p>{{DIA}} Arabic dialects and {{TONE}} delivery tones, from neutral to cinematic.</p>
         </div>
         <div class="lp-step">
           <span class="num">02</span>
           <b>Write the script</b>
-          <p>Up to 3,000 characters per run, with tone tags written into the text itself and editable like any other word.</p>
+          <p>Up to {{CHARS}} characters a day, with long scripts split automatically into {{SEG}}-character parts. Tone tags go into the text itself and stay editable.</p>
         </div>
         <div class="lp-step">
           <span class="num">03</span>
@@ -219,10 +219,10 @@
       <h2>Quick numbers</h2>
       <p class="lp-sub">What one account gets you.</p>
       <ul class="lp-facts">
-        <li><b>16</b><span>Arabic dialects</span></li>
-        <li><b>23</b><span>delivery tones</span></li>
-        <li><b>3,000</b><span>characters per run</span></li>
-        <li><b>1</b><span>clone of your voice</span></li>
+        <li><b>{{DIA}}</b><span>Arabic dialects</span></li>
+        <li><b>{{TONE}}</b><span>delivery tones</span></li>
+        <li><b>{{CHARS}}</b><span>characters a day per account</span></li>
+        <li><b>{{CLONES}}</b><span>clone of your voice</span></li>
       </ul>
       <!-- TO CONFIRM before publish: 30-day retention claim below must match the
            Worker's purge job. Remove the sentence if the purge is not shipped. -->
