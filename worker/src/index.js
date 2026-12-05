@@ -49,6 +49,89 @@ function json(data, status = 200, headers = {}) {
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }
   });
 }
+/* ---------------- error language ----------------
+   The interface can run in Arabic or English, so an API error has to arrive in
+   the reader's language. Messages are written once in Arabic at the throw site;
+   this table is the English side, applied at the response boundary so every
+   route (including helpers deep in the file) is covered in one place. */
+const ERR_EN = {
+  'Google sign-in غير مهيأ بعد': 'Google sign-in is not set up yet',
+  'أزور لسه مقفول: المفتاح والمنطقة والفلاج لازم يكونوا جاهزين الأول.': 'Azure is not enabled yet: the key, region and flag must be set first.',
+  'أضف مفتاح محرك من الإعدادات أولًا، وبعدها يعمل التوليد.': 'Add an engine key in Settings first, then generation works.',
+  'اختر صوتاً من المكتبة أو صوتك المستنسخ': 'Pick a voice from the library or your cloned voice',
+  'ارفع ملفاً صوتياً (wav أو mp3)': 'Upload an audio file (wav or mp3)',
+  'اسم الصوت مطلوب': 'A voice name is required',
+  'اسم النبرة مطلوب': 'A tone name is required',
+  'اكتب نصاً أطول شوية الأول': 'Write a slightly longer text first',
+  'اكتب نصاً أولاً': 'Write some text first',
+  'الاستنساخ غير متاح لحسابك': 'Cloning is not available for your account',
+  'الاستنساخ يحتاج مفتاح ElevenLabs أو MiniMax. أضفه من لوحة التحكم أولاً.': 'Cloning needs an ElevenLabs or MiniMax key. Add it in the admin panel first.',
+  'البريد أو كلمة المرور غير صحيحة': 'The email or password is incorrect',
+  'الصوت ده محتاج مفتاح من الإعدادات قبل ما يشتغل.': 'This voice needs a key in Settings before it works.',
+  'المحرّك رجّع نسخة ناقصة. جرّب تاني، أو قسّم النص لأجزاء أقصر.': 'The engine returned an incomplete copy. Try again, or split the text into shorter parts.',
+  'المفاتيح تُدار من حساب المالك فقط': 'Keys are managed from the owner account only',
+  'المفتاح أطول من المتوقع': 'The key is longer than expected',
+  'المفتاح قصير جدًا، تأكد أنك نسخته كاملًا': 'The key is too short. Make sure you copied all of it.',
+  'المفتاح مرفوض من المحرك. حدّثه من الإعدادات.': 'The engine rejected the key. Update it in Settings.',
+  'الملف أكبر من 20 ميجابايت': 'The file is larger than 20 MB',
+  'الملف ليس صوتاً صالحاً. ارفع WAV أو MP3.': 'The file is not valid audio. Upload WAV or MP3.',
+  'النص أطول من 8000 حرف. اختصره قبل ضبط النص.': 'The text is longer than 8,000 characters. Shorten it before enhancing.',
+  'تعذر توليد الصوت الآن. جرّب تاني بعد لحظات، ولو استمر الخطأ كلّمنا.': 'Could not generate the audio right now. Try again in a moment; if it keeps failing, contact us.',
+  'سجّل الدخول أولاً': 'Sign in first',
+  'سيبت طلبات Gemini الباقية النهارده للتوليد. المعاينات تكمل بكرة بعد التجديد.': 'The remaining Gemini requests today are kept for generation. Previews resume tomorrow after the reset.',
+  'صوت غير موجود': 'Voice not found',
+  'ضبط النص يحتاج مفتاح Gemini. أضفه من الإعدادات.': 'Text enhancing needs a Gemini key. Add it in Settings.',
+  'عينة صوتك المستنسخ غير موجودة. أعد الاستنساخ.': 'Your cloned voice sample is missing. Clone again.',
+  'غير متاح': 'Not available',
+  'غير مصرح': 'Not allowed',
+  'لا يوجد مفتاح محفوظ لهذا المحرك': 'No saved key for this engine',
+  'لا يوجد نص للتوليد': 'There is no text to generate',
+  'لك صوت مستنسخ واحد بالفعل. الاستنساخ مرة واحدة لكل مستخدم.': 'You already have one cloned voice. Cloning is once per user.',
+  'محرك الصوت بيرجع حالياً. النص محفوظ والتوليد هيكمل لوحده أول ما يرجع.': 'The voice engine is coming back. Your text is saved and generation resumes on its own.',
+  'محرك غير معروف': 'Unknown engine',
+  'مسار غير معروف': 'Unknown route',
+  'مستخدم غير موجود': 'User not found',
+  'مش بنحذف حساب المالك': 'The owner account cannot be deleted',
+  'مفتاحك محفوظ بالفعل ولا يمكن تغييره من داخل الحساب': 'Your key is already saved and cannot be changed from inside the account',
+  'نبرة غير موجودة': 'Tone not found',
+  'هذا الحساب موقوف': 'This account is suspended',
+  'هذه الصفحة للمشرف فقط': 'This page is for the admin only',
+  'يجب تأكيد أن الصوت صوتك وأنك توافق على استخدامه': 'You must confirm the voice is yours and that you agree to its use',
+  'بريد إلكتروني غير صالح': 'Invalid email address',
+  'كلمة المرور يجب أن تكون 8 أحرف على الأقل': 'The password must be at least 8 characters',
+  'هذا البريد مسجل بالفعل': 'This email is already registered',
+  'حدث خطأ غير متوقع. جرّب تاني بعد لحظات.': 'Something went wrong. Try again in a moment.'
+};
+/* messages that carry a value after a colon or a count */
+const ERR_EN_PREFIX = [
+  ['المفتاح لم يعمل: ', 'The key did not work: '],
+  ['وصلت لحد ', 'You reached the limit of ']
+];
+
+function wantsEnglish(req) {
+  const h = (req && req.headers && req.headers.get('x-lang')) || '';
+  return String(h).toLowerCase().startsWith('en');
+}
+
+function localizeError(message, req) {
+  if (!message || !wantsEnglish(req)) return message;
+  if (ERR_EN[message]) return ERR_EN[message];
+  for (const [ar, en] of ERR_EN_PREFIX) if (message.startsWith(ar)) return en + message.slice(ar.length);
+  return message;
+}
+
+async function localizeResponse(res, req) {
+  if (!res || !wantsEnglish(req)) return res;
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) return res;
+  let body;
+  try { body = await res.clone().json(); } catch { return res; }
+  if (!body || typeof body.error !== 'string') return res;
+  const en = localizeError(body.error, req);
+  if (en === body.error) return res;
+  return new Response(JSON.stringify({ ...body, error: en }), { status: res.status, headers: res.headers });
+}
+
 function cookies(req) {
   const out = {};
   const raw = req.headers.get('cookie') || '';
@@ -1432,11 +1515,14 @@ export default {
           } catch { /* keep the configured secret */ }
         }
         const res = await route(env, req);
-        if (res) return res;
+        if (res) return await localizeResponse(res, req);
         return json({ error: 'مسار غير معروف' }, 404);
       }
     } catch (e) {
-      return json({ error: String(e.message || e) }, 500);
+      /* never show a stack, a driver message or a token to a user */
+      console.log('unhandled', String((e && e.message) || e));
+      const msg = 'حدث خطأ غير متوقع. جرّب تاني بعد لحظات.';
+      return json({ error: localizeError(msg, req) }, 500);
     }
     if (env.ASSETS) {
       /* Public pages and crawler files are matched before the catch-all, so a

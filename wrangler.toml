@@ -14,4 +14,4 @@ OWNER_EMAILS = "nodamohand1@gmail.com"
 CLONE_ENGINE = "voicetut"
 
 [triggers]
-crons = ["15 3 * * *"]
+crons = ["15 3 * * *", "*/5 * * * *"]

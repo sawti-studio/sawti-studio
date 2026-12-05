@@ -65,16 +65,17 @@ function toast(msg, kind = '') {
   setTimeout(() => el.remove(), 4200);
 }
 async function api(path, opts = {}) {
+  const langHeader = isEn() ? { 'x-lang': 'en' } : { 'x-lang': 'ar' };
   const res = await fetch(path, {
     credentials: 'same-origin',
-    headers: opts.body instanceof FormData ? {} : { 'Content-Type': 'application/json' },
+    headers: opts.body instanceof FormData ? { ...langHeader } : { 'Content-Type': 'application/json', ...langHeader },
     ...opts
   });
   let data = {};
   try { data = await res.json(); } catch {}
   if (!res.ok) {
     if (res.status === 401) openAuth('login');
-    const err = new Error(data.error || `خطأ ${res.status}`);
+    const err = new Error(data.error || (isEn() ? `Error ${res.status}` : `خطأ ${res.status}`));
     err.status = res.status;
     err.code = data.code || '';
     err.detail = data.detail || '';
@@ -199,7 +200,7 @@ function resetIn(iso) {
   const ms = Math.max(0, new Date(iso).getTime() - Date.now());
   const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
   if (isEn()) return `${h}h ${m}m`;
-  return `${h}س ${m}د`;
+  return isEn() ? `${h}h ${m}m` : `${h}س ${m}د`;
 }
 function quotaMenuHtml() {
   const u = state.me?.user, q = state.me?.quota;
