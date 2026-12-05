@@ -722,7 +722,7 @@ function voiceCards() {
   const gLabel = v => v.gender === 'female' ? 'نسائي' : v.gender === 'child' ? 'أطفال' : v.gender === 'neutral' ? 'محايد' : 'رجالي';
   return list.map(v => `
     <button class="voice ${v.id === state.selectedVoice ? 'on' : ''}" data-voice="${v.id}">
-      <span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>
+      ${v.hasPreview || v.mine ? `<span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>` : ''}
       <div class="vname">${esc(vname(v))}</div>
       <div class="vstyle">${esc(vstyle(v))}</div>
       <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : gLabel(v) + ' · ' + dialectName(v.dialect)}</span>
@@ -842,7 +842,7 @@ function viewLibrary() {
       <div class="chips" style="margin-top:8px" id="lib-genders">${GENDERS.map(([c, l]) => `<button class="chip ${g === c ? 'on' : ''}" data-gender="${c}">${l}</button>`).join('')}</div>
       <div class="voice-grid" style="margin-top:16px">${list.map(v => `
         <button class="voice ${v.id === state.selectedVoice ? 'on' : ''}" data-use="${v.id}">
-          <span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>
+          ${v.hasPreview || v.mine ? `<span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>` : ''}
           <div class="vname">${esc(vname(v))}</div>
           <div class="vstyle">${esc(vstyle(v))}</div>
           <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : dialectName(v.dialect)}</span>

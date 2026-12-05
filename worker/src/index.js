@@ -82,7 +82,8 @@ function voiceRow(v, owner, engineHint) {
     styleEn: v.style_en || STYLE_EN[v.style] || v.style,
     provider: engine, ownProvider: v.provider, fallbackProvider: v.fallback_provider || '', fallbackVoiceId: v.fallback_voice_id || '',
     geminiVoiceId: v.gemini_voice_id || '',
-    sampleUrl: v.sample_url, mine: !!owner && v.owner_id === owner, library: !!v.is_library
+    sampleUrl: v.sample_url, mine: !!owner && v.owner_id === owner, library: !!v.is_library,
+    hasPreview: !!v.preview_audio
   };
 }
 function ownerEmails(env) {
@@ -694,7 +695,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
     /* the account's own voice (its clone) sits at the top of its own library */
-    const rows = await prep(env, "SELECT * FROM voices WHERE status = 'active' AND (is_library = 1 OR owner_id = ?) ORDER BY CASE WHEN owner_id = ? THEN 0 ELSE 1 END ASC, is_library DESC, sort ASC, name_ar ASC").all(user.id, user.id);
+    const rows = await prep(env, "SELECT v.*, (SELECT p.audio_id FROM voice_previews p WHERE p.voice_id = v.id) AS preview_audio FROM voices v WHERE v.status = 'active' AND (v.is_library = 1 OR v.owner_id = ?) ORDER BY CASE WHEN v.owner_id = ? THEN 0 ELSE 1 END ASC, v.is_library DESC, v.sort ASC, v.name_ar ASC").all(user.id, user.id);
     const kk = await keyringFor(env, user);
     return json({
       voices: rows.map(v => voiceRow(v, user.id, (providers.enginePlan(env, v, kk)[0]) || 'demo')),
