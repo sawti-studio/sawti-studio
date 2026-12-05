@@ -335,7 +335,7 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
 .ws-history[open] summary::before{content:"▾ "}
 
 .editor{
-  width:100%;min-height:210px;font-size:1rem;line-height:1.85;
+  width:100%;min-height:320px;font-size:1.02rem;line-height:1.9;
   background:rgba(0,0,0,.32);
 }
 .editor-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
@@ -361,7 +361,23 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
 .wave{display:flex;align-items:flex-end;gap:2px;height:18px}
 .wave i{width:2px;background:var(--gold);border-radius:2px;opacity:.7}
 
-/* tags */
+/* tags: a small label that opens a panel, nothing visible until asked */
+.tag-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.tag-toggle{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line-2);background:var(--panel);color:var(--ivory-dim);
+  font-family:var(--font);font-size:.82rem;cursor:pointer;transition:.15s;
+}
+.tag-toggle:hover{color:var(--ivory);border-color:rgba(212,168,83,.45)}
+.tag-toggle .chev{font-style:normal;transition:transform .18s;display:inline-block;line-height:1}
+.tag-toggle.open{color:var(--ivory);border-color:rgba(212,168,83,.5);background:var(--panel-2)}
+.tag-toggle.open .chev{transform:rotate(90deg)}
+.tag-panel{
+  display:flex;flex-direction:column;gap:10px;margin-bottom:12px;padding:12px;
+  border:1px solid var(--line-2);border-radius:14px;background:rgba(11,14,29,.55);
+}
+.tag-panel[hidden]{display:none}
+.btn.sm{padding:6px 12px;font-size:.8rem}
 .tagbar{display:flex;flex-direction:column;gap:8px}
 .tagbar-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.8rem;color:var(--ivory-dim)}
 .tag-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}

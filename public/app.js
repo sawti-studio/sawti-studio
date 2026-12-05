@@ -392,20 +392,14 @@ function viewStudio() {
       </aside>
 
       <section class="card ws-main">
-        <div class="tagbar">
-          <div class="tagbar-head">
-            <div>
-              <b>وسوم المشاعر</b>
-              <small>تُغيّر الأداء فقط، ولا تُقرأ في الصوت أبداً</small>
-            </div>
-            <div class="row">
-              <div class="seg" id="tag-mode">
-                <button type="button" data-mode="cursor" class="${state.tagMode === 'cursor' ? 'on' : ''}">عند المؤشر</button>
-                <button type="button" data-mode="line" class="${state.tagMode === 'line' ? 'on' : ''}">بداية السطر</button>
-              </div>
-              <button class="btn ghost" id="auto-tags" type="button">✨ وسوم تلقائية</button>
-            </div>
-          </div>
+        <div class="tag-head">
+          <button class="tag-toggle" id="tag-toggle" type="button" aria-expanded="false" aria-controls="tag-panel">
+            <span>الوسوم</span>
+            <i class="chev" aria-hidden="true">›</i>
+          </button>
+          <button class="btn ghost sm" id="auto-tags" type="button">✨ وسوم تلقائية</button>
+        </div>
+        <div class="tag-panel" id="tag-panel" hidden>
           <div class="chips" id="tag-library">
             ${state.tagLibrary.map(t => `<button type="button" class="chip tag-add" data-tag="${t.id}" title="${esc(t.hint)}">${esc(tname(t))}</button>`).join('')}
           </div>
@@ -470,10 +464,13 @@ function viewStudio() {
     state.draftText = ed.value;
     renderAppliedTags();
   });
-  $('#tag-mode').onclick = e => {
-    const b = e.target.closest('[data-mode]'); if (!b) return;
-    state.tagMode = b.dataset.mode;
-    document.querySelectorAll('#tag-mode button').forEach(x => x.classList.toggle('on', x.dataset.mode === state.tagMode));
+  const tagToggle = $('#tag-toggle');
+  if (tagToggle) tagToggle.onclick = () => {
+    const panel = $('#tag-panel');
+    const open = panel.hasAttribute('hidden');
+    if (open) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', '');
+    tagToggle.setAttribute('aria-expanded', String(open));
+    tagToggle.classList.toggle('open', open);
   };
   $('#tag-library').onclick = e => {
     const b = e.target.closest('[data-tag]'); if (!b) return;
@@ -574,9 +571,7 @@ function appliedTagsHtml() {
   const ed = $('#editor');
   const text = ed ? ed.value : (state.draftText || '');
   const tokens = editorTagTokens(text).filter(t => t.known);
-  if (!tokens.length) {
-    return `<div class="empty small">لا وسوم في النص. اضغط وسماً من الأعلى ليُكتب في موضع المؤشر بصيغة [وسم]، أو استخدم «وسوم تلقائية».</div>`;
-  }
+  if (!tokens.length) return '';
   return tokens.map((t, i) => {
     const before = text.slice(0, t.start);
     const line = before.split('\n').length;
