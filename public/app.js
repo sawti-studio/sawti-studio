@@ -872,7 +872,7 @@ function voiceCards() {
       ${v.hasPreview || v.mine ? `<span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>` : ''}
       <div class="vname">${esc(vname(v))}</div>
       <div class="vstyle">${esc(vstyle(v))}</div>
-      <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : gLabel(v) + ' · ' + dialectName(v.dialect)}</span>
+      <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'Developer' : v.provider === 'demo' ? 'Demo' : gLabel(v) + ' · ' + dialectName(v.dialect)}</span>
     </button>`).join('');
 }
 
@@ -992,7 +992,7 @@ function viewLibrary() {
           ${v.hasPreview || v.mine ? `<span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>` : ''}
           <div class="vname">${esc(vname(v))}</div>
           <div class="vstyle">${esc(vstyle(v))}</div>
-          <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : dialectName(v.dialect)}</span>
+          <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'Developer' : v.provider === 'demo' ? 'Demo' : dialectName(v.dialect)}</span>
         </button>`).join('') || `<div class="empty" style="grid-column:1/-1">لا نتائج</div>`}</div>
     </div>`;
   $('#lib-dialects').onclick = e => { const b = e.target.closest('[data-dialect]'); if (b) { state.dialect = b.dataset.dialect; viewLibrary(); } };
@@ -1070,7 +1070,11 @@ function viewClone() {
     <section class="page-head">
       <div><h1>استنساخ الصوت</h1><p>عينة واحدة، من ١٠ ثوانٍ إلى ٥ دقائق. سجّل من الميكروفون الآن، أو ارفع ملفاً جاهزاً من جهازك.</p></div>
     </section>
-    <div class="card" id="new-sample">
+    <div class="seg clone-tabs" id="clone-tabs" style="margin-bottom:14px">
+      <button type="button" data-ctab="free" class="on">استنساخ مجاني</button>
+      <button type="button" data-ctab="pro">استنساخ احترافي</button>
+    </div>
+    <div class="card" id="new-sample" data-cpane="free">
       ${clone ? `<div class="notice info" style="margin-bottom:14px">
         <span>عندك استنساخ واحد بالفعل (${esc(clone.name || '')}). تقدر تجرّب الطريقتين وتشوف العينة، وإعادة الاستنساخ تحتاج ضبط الصوت من إدارة المنصة.</span>
         <a href="#/voice" class="btn ghost">صوتك المستنسخ</a>
@@ -1122,6 +1126,9 @@ function viewClone() {
       <label class="check"><input type="checkbox" id="consent" />
         <span>أؤكد أن هذا الصوت صوتي، وأن لي الحق في استخدامه، وأوافق على استنساخه واستخدامه لتوليد تعليق صوتي على هذه المنصة.</span>
       </label>
+      <div class="notice info" id="free-clone-note" style="margin-top:12px">
+        <span><b>الاستنساخ المجاني مجاني بالكامل.</b> وممكن تحصل فيه مشاكل مؤقتة في الجودة أو توقّف وقت الضغط، والجودة المدفوعة أعلى. جرّبه براحتك، ولو محتاج أعلى جودة اختار «استنساخ احترافي».</span>
+      </div>
       <div class="row" style="margin-top:14px">
         <button class="btn primary" id="clone-btn" type="button">استنساخ</button>
         <span class="hint" id="clone-status"></span>
@@ -1149,7 +1156,26 @@ function viewClone() {
           <span data-cp-fill style="width:0%"></span>
         </div>
       </div>
+    </div>
+    <div class="card" id="clone-pro" data-cpane="pro" hidden>
+      <h2 style="margin:0 0 8px">استنساخ احترافي</h2>
+      <p class="hint" style="margin:0 0 14px">ابعت تسجيل صوتك على واتساب، ونجهّز لك استنساخ بجودة أعلى يدوياً — من غير رفع ملفات ولا تسجيل من الموقع.</p>
+      <a class="btn primary wa-clone" href="https://wa.me/message/TCN2P42M7IMHN1" target="_blank" rel="noopener">
+        ابعت تسجيلك على واتساب
+      </a>
+      <p class="hint" style="margin:12px 0 0">التسجيل من ٣٠ ثانية لدقيقتين، في مكان هادي، بصوتك الطبيعي.</p>
     </div>`;
+
+  /* ---------- free or professional: two tabs, one page ---------- */
+  const ctabs = $('#clone-tabs');
+  if (ctabs) ctabs.onclick = e => {
+    const b = e.target.closest('[data-ctab]'); if (!b) return;
+    const want = b.dataset.ctab;
+    ctabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.ctab === want));
+    document.querySelectorAll('[data-cpane]').forEach(pane => {
+      if (pane.dataset.cpane === want) pane.removeAttribute('hidden'); else pane.setAttribute('hidden', '');
+    });
+  };
 
   /* ---------- one sample, two ways in ---------- */
   let sample = null;

@@ -86,6 +86,7 @@ const DICT = {
   'الكل': 'All',
   'رجالي': 'Male',
   'نسائي': 'Female',
+  'أطفال': 'Kids',
 
   /* generation result */
   'التعليق جاهز': 'Voiceover ready',
@@ -189,7 +190,7 @@ const DICT = {
   'جارٍ التحميل…': 'Loading…',
   'مستخدم': 'users',
   'صوت في المكتبة': 'voices in the library',
-  'استنساخ': 'clones',
+  'استنساخ': 'Clone',
   'تعليق مُنتج': 'voiceovers',
   'حرف تم توليده': 'characters generated',
   'اليوم': 'today',
