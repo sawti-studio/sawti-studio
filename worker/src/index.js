@@ -339,6 +339,49 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     return json({ ok: true, url: u });
   }
 
+  /* a voice preview: cached audio, never a fresh generation, never the user's quota */
+  if (path.startsWith('/api/voice/') && path.endsWith('/preview') && method === 'GET') {
+    const user = await userFromRequest(env, req);
+    if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    const vid = decodeURIComponent(path.slice('/api/voice/'.length, -'/preview'.length));
+    const v = await prep(env, 'SELECT * FROM voices WHERE id = ? AND status = ?').get(vid, 'active');
+    if (!v) return json({ error: 'صوت غير موجود' }, 404);
+    if (!v.is_library && v.owner_id !== user.id) return json({ error: 'غير متاح' }, 403);
+    if (v.owner_id) {
+      const c = await prep(env, 'SELECT sample_path FROM clones WHERE voice_id = ?').get(vid);
+      if (c && c.sample_path) return json({ url: c.sample_path, cached: true });
+    }
+    const pr = await prep(env, 'SELECT audio_id FROM voice_previews WHERE voice_id = ?').get(vid);
+    if (pr && pr.audio_id) return json({ url: '/audio/' + pr.audio_id, cached: true });
+    return json({ missing: true }, 404);
+  }
+
+  /* build previews for library voices, a few at a time (owner only) */
+  if (path === '/api/admin/previews' && method === 'POST') {
+    const user = await userFromRequest(env, req);
+    if (!user || user.role !== 'admin') return json({ error: 'غير مصرح' }, 403);
+    const body = await req.json().catch(() => ({}));
+    const n = Math.max(1, Math.min(3, Number(body.limit) || 2));
+    const kk = await keyringFor(env, user);
+    const pending = await prep(env, `SELECT v.* FROM voices v LEFT JOIN voice_previews p ON p.voice_id = v.id
+      WHERE v.status = 'active' AND v.is_library = 1 AND p.voice_id IS NULL ORDER BY v.sort ASC, v.name_ar ASC LIMIT ?`).all(n);
+    const rows = pending.results || pending || [];
+    const sentence = 'أهلاً بيك، ده صوتي في ڤيلا فويس ستوديو.';
+    const built = [];
+    for (const v of rows) {
+      try {
+        const out = await providers.synthesizeTagged(env, { voice: v, segments: [{ text: sentence, tag: null }], tone: null, kk });
+        const ext = out.contentType.includes('mpeg') ? 'mp3' : 'wav';
+        const file = id('p') + '.' + ext;
+        await prep(env, 'INSERT INTO audio_files(id,mime,data,created_at) VALUES(?,?,?,?)').run(file, out.contentType, providers.bytesToB64(out.bytes), now());
+        await prep(env, 'INSERT INTO voice_previews(voice_id,audio_id,created_at) VALUES(?,?,?) ON CONFLICT (voice_id) DO UPDATE SET audio_id = excluded.audio_id').run(v.id, file, now());
+        built.push(v.name_ar);
+      } catch (e) { built.push('FAIL:' + v.name_ar + ':' + String(e.message).slice(0, 50)); }
+    }
+    const left = await prep(env, `SELECT COUNT(*) c FROM voices v LEFT JOIN voice_previews p ON p.voice_id = v.id WHERE v.status='active' AND v.is_library=1 AND p.voice_id IS NULL`).get();
+    return json({ built, remaining: Number(left.c) || 0 });
+  }
+
   /* me */
   if (path === '/api/me' && method === 'GET') {
     const user = await userFromRequest(env, req);

@@ -31,6 +31,25 @@ const dialectName = code => (DIALECTS.find(d => d[0] === code) || [code, code])[
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+let previewAudio = null;
+function playPreview(voiceId, btn) {
+  if (previewAudio) { previewAudio.pause(); previewAudio = null; }
+  document.querySelectorAll('.play-btn.playing').forEach(b => b.classList.remove('playing'));
+  btn.classList.add('loading');
+  fetch('/api/voice/' + encodeURIComponent(voiceId) + '/preview', { credentials: 'include' })
+    .then(r => r.json().then(d => ({ ok: r.ok, d })))
+    .then(({ ok, d }) => {
+      btn.classList.remove('loading');
+      if (!ok || !d.url) { toast(isEn() ? 'This preview is still being prepared' : 'العينة لسه بتتجهز، جرّب تاني بعد شوية', 'warn'); return; }
+      previewAudio = new Audio(d.url);
+      previewAudio.play().then(() => {
+        btn.classList.add('playing');
+        previewAudio.onended = () => btn.classList.remove('playing');
+      }).catch(() => toast(isEn() ? 'Could not play the sample' : 'تعذر تشغيل العينة', 'err'));
+    })
+    .catch(() => { btn.classList.remove('loading'); toast(isEn() ? 'Could not play the sample' : 'تعذر تشغيل العينة', 'err'); });
+}
+
 function toast(msg, kind = '') {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
@@ -208,15 +227,13 @@ function renderChrome() {
   if (u) {
     box.innerHTML = `
       <div class="avatar">${esc((u.name || '?').trim().charAt(0))}</div>
-      <div class="user-meta"><b>${esc(u.name)}</b><small>${u.role === 'admin' ? 'مالك المنصة' : 'حساب مستخدم'}</small></div>
-      <button class="btn ghost" id="logout-btn" title="خروج">خروج</button>`;
-    $('#logout-btn').onclick = logout;
+      <div class="user-meta">
+        <b>${esc(u.name || '')}</b>
+        <small>${u.role === 'admin' ? (isEn() ? 'Owner account' : 'مالك المنصة') : (isEn() ? 'Member account' : 'حساب مستخدم')}</small>
+      </div>
+      <span class="user-go" aria-hidden="true">›</span>`;
     box.classList.add('clickable');
-    box.onclick = e => {
-      if (e.target.closest('#logout-btn')) return;
-      const menu = $('#user-menu');
-      menu.hidden = !menu.hidden;
-    };
+    box.onclick = () => { location.hash = '#/settings'; };
     const q = $('#quota-box');
     const qq = state.me.quota;
     if (qq) {
@@ -412,6 +429,8 @@ function viewStudio() {
     state.style = b.dataset.style; viewStudio();
   };
   $('#voice-grid').onclick = e => {
+    const pv = e.target.closest('[data-preview]');
+    if (pv) { e.preventDefault(); e.stopPropagation(); playPreview(pv.dataset.preview, pv); return; }
     const b = e.target.closest('[data-voice]'); if (!b) return;
     state.selectedVoice = b.dataset.voice; viewStudio();
   };
@@ -661,6 +680,7 @@ function voiceCards() {
   const gLabel = v => v.gender === 'female' ? 'نسائي' : v.gender === 'child' ? 'أطفال' : v.gender === 'neutral' ? 'محايد' : 'رجالي';
   return list.map(v => `
     <button class="voice ${v.id === state.selectedVoice ? 'on' : ''}" data-voice="${v.id}">
+      <span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>
       <div class="vname">${esc(vname(v))}</div>
       <div class="vstyle">${esc(vstyle(v))}</div>
       <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : gLabel(v) + ' · ' + dialectName(v.dialect)}</span>
@@ -751,10 +771,14 @@ function viewLibrary() {
       <div><h1>مكتبة الأصوات</h1><p>${state.voices.length} صوتاً متاحاً. اختر صوتاً لاستخدامه في الاستوديو.</p></div>
     </section>
     <div class="card">
-      <div class="chips" id="lib-dialects">${DIALECTS.map(([c, l]) => `<button class="chip ${d === c ? 'on' : ''}" data-dialect="${c}">${l}</button>`).join('')}</div>
+      <div class="chips" id="lib-dialects">
+        <button class="chip ${d === 'all' ? 'on' : ''}" data-dialect="all">${isEn() ? 'All dialects' : 'كل اللهجات'}</button>
+        ${dialectsAvailable().map(([c, l, n]) => `<button class="chip ${d === c ? 'on' : ''}" data-dialect="${c}">${esc(l)} <span class="chip-n mono">${n}</span></button>`).join('')}
+      </div>
       <div class="chips" style="margin-top:8px" id="lib-genders">${GENDERS.map(([c, l]) => `<button class="chip ${g === c ? 'on' : ''}" data-gender="${c}">${l}</button>`).join('')}</div>
       <div class="voice-grid" style="margin-top:16px">${list.map(v => `
         <button class="voice ${v.id === state.selectedVoice ? 'on' : ''}" data-use="${v.id}">
+          <span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>
           <div class="vname">${esc(vname(v))}</div>
           <div class="vstyle">${esc(vstyle(v))}</div>
           <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : dialectName(v.dialect)}</span>
@@ -762,7 +786,9 @@ function viewLibrary() {
     </div>`;
   $('#lib-dialects').onclick = e => { const b = e.target.closest('[data-dialect]'); if (b) { state.dialect = b.dataset.dialect; viewLibrary(); } };
   $('#lib-genders').onclick = e => { const b = e.target.closest('[data-gender]'); if (b) { state.gender = b.dataset.gender; viewLibrary(); } };
-  main.querySelectorAll('[data-use]').forEach(b => b.onclick = () => {
+  main.querySelectorAll('[data-use]').forEach(b => b.onclick = e => {
+    const pv = e.target.closest('[data-preview]');
+    if (pv) { e.preventDefault(); e.stopPropagation(); playPreview(pv.dataset.preview, pv); return; }
     state.selectedVoice = b.dataset.use;
     location.hash = '#/studio';
   });

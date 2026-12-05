@@ -19,6 +19,12 @@ const SCHEMA = [
     created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ref_audio (
     user_id TEXT PRIMARY KEY, mime TEXT NOT NULL DEFAULT '', b64 TEXT NOT NULL, seconds REAL DEFAULT 0, created_at TEXT NOT NULL)`,
+
+  `CREATE TABLE IF NOT EXISTS voice_previews (
+     voice_id text PRIMARY KEY,
+     audio_id text NOT NULL,
+     created_at text NOT NULL
+   )`,
   `CREATE TABLE IF NOT EXISTS clones (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, voice_id TEXT NOT NULL, provider TEXT NOT NULL,
     provider_voice_id TEXT NOT NULL, sample_path TEXT DEFAULT '', sample_seconds REAL DEFAULT 0,
@@ -78,7 +84,7 @@ export function id(prefix) {
 export function now() { return new Date().toISOString(); }
 
 let readyPromise = null;
-const SCHEMA_VERSION = 'v4';
+const SCHEMA_VERSION = 'v5';
 
 /* The Workers free plan allows 50 subrequests per invocation, and every Neon
    statement is one subrequest. Schema work therefore runs once, guarded by a

@@ -525,3 +525,45 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
 /* the auto-tag action keeps a quiet outline, never a filled light chip */
 #auto-tags{background:rgba(124,58,237,.14);border:1px solid rgba(124,58,237,.4);color:#e9dcff}
 #auto-tags:hover{background:rgba(124,58,237,.24);border-color:rgba(124,58,237,.6)}
+
+/* ---------- three-step picker ---------- */
+.picker{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.pick-step{display:flex;gap:9px;align-items:flex-start}
+.pick-num{
+  flex:0 0 20px;width:20px;height:20px;border-radius:50%;
+  display:grid;place-items:center;font-size:.68rem;font-weight:800;
+  background:rgba(212,168,83,.16);color:var(--gold);border:1px solid rgba(212,168,83,.4);
+  margin-top:2px;
+}
+.pick-body{flex:1;min-width:0}
+.pick-body > b{display:block;font-size:.76rem;color:var(--ivory-faint);margin-bottom:5px;font-weight:700}
+.pick-body .chips{gap:5px;max-height:112px;overflow-y:auto;padding-inline-end:2px}
+.pick-body .chip{font-size:.72rem;padding:4px 9px}
+.chip-n{
+  font-size:.62rem;opacity:.6;margin-inline-start:4px;
+  background:rgba(245,241,234,.1);border-radius:99px;padding:0 5px;
+}
+
+/* ---------- voice preview button ---------- */
+.play-btn{
+  flex:0 0 26px;width:26px;height:26px;border-radius:50%;
+  display:grid;place-items:center;font-size:.62rem;line-height:1;
+  background:rgba(212,168,83,.14);color:var(--gold);border:1px solid rgba(212,168,83,.4);
+  cursor:pointer;transition:.14s;user-select:none;
+}
+.play-btn:hover{background:rgba(212,168,83,.26);color:#fff}
+.play-btn.playing{background:var(--gold);color:#0B0E1D;border-color:var(--gold)}
+.play-btn.loading{opacity:.5;animation:pulse .9s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.35}to{opacity:.9}}
+
+/* ---------- account card ---------- */
+.user-box{position:relative;gap:11px;padding:12px;align-items:center}
+.user-box .avatar{width:38px;height:38px;flex:0 0 38px;font-size:.95rem}
+.user-box .user-meta{flex:1;min-width:0}
+.user-box .user-meta b{
+  display:block;font-size:.88rem;font-weight:800;white-space:normal;overflow:visible;
+  text-overflow:clip;line-height:1.25;word-break:break-word;
+}
+.user-box .user-meta small{font-size:.72rem;color:var(--ivory-faint);display:block;margin-top:2px}
+.user-go{margin-inline-start:auto;color:var(--ivory-faint);font-size:1.1rem;line-height:1}
+.user-box:hover .user-go{color:var(--gold)}
