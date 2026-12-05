@@ -298,7 +298,7 @@ async function route(env, req) {
 
   if (path === '/privacy' || path === '/terms') {
     const isPriv = path === '/privacy';
-    const title = isPriv ? 'سياسة الخصوصية — Vela Voice Studio (صوتي)' : 'شروط الاستخدام — Vela Voice Studio (صوتي)';
+    const title = isPriv ? 'سياسة الخصوصية — Vela Voice Studio' : 'شروط الاستخدام — Vela Voice Studio';
     return new Response(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>body{margin:0;background:#0B0E1D;color:#F5F1EA;font-family:system-ui,'Tajawal',sans-serif;line-height:1.85}
@@ -307,9 +307,28 @@ h2{font-size:17px;margin:26px 0 6px;color:#D4A853}p,li{color:#c9c2b4;font-size:1
 a{color:#B388FF}hr{border:0;border-top:1px solid rgba(168,134,58,.28);margin:40px 0}
 .en{direction:ltr;text-align:left}</style></head>
 <body><div class="wrap"><h1>${title}</h1>
-<p><a href="/">Vela Voice Studio · صوتي</a> · <a href="${isPriv ? '/terms' : '/privacy'}">${isPriv ? 'شروط الاستخدام' : 'سياسة الخصوصية'}</a></p>
+<p><a href="/">Vela Voice Studio</a> · <a href="${isPriv ? '/terms' : '/privacy'}">${isPriv ? 'شروط الاستخدام' : 'سياسة الخصوصية'}</a></p>
 ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TERMS_EN}</div></div></body></html>`,
       { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
+  }
+
+  /* the clone engine on a tunnel: it re-registers its URL here whenever the
+     tunnel restarts, so nobody has to touch a Worker secret by hand. */
+  if (path === '/api/engine/url' && method === 'POST') {
+    const body = await req.json().catch(() => ({}));
+    const key = req.headers.get('x-engine-key') || body.key || '';
+    const expected = env.SAWTI_TTS_KEY || '';
+    if (!expected || key !== expected) return json({ error: 'unauthorized' }, 401);
+    const u = String(body.url || '').trim();
+    if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(u)) return json({ error: 'bad url' }, 400);
+    let health = false;
+    try {
+      const r = await fetch(u.replace(/\/$/, '') + '/health', { signal: AbortSignal.timeout(8000) });
+      health = r.ok;
+    } catch { health = false; }
+    if (!health) return json({ error: 'engine did not answer /health', url: u }, 502);
+    await setSetting(env, 'tts_url', u);
+    return json({ ok: true, url: u });
   }
 
   /* me */
@@ -888,6 +907,12 @@ export default {
     try {
       if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/audio/') || url.pathname === '/privacy' || url.pathname === '/terms') {
         await ready(env);
+        if (url.pathname.startsWith('/api/')) {
+          try {
+            const live = await getSetting(env, 'tts_url', '');
+            if (live) env = { ...env, SAWTI_TTS_URL: live };
+          } catch { /* keep the configured secret */ }
+        }
         const res = await route(env, req);
         if (res) return res;
         return json({ error: 'مسار غير معروف' }, 404);

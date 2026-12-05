@@ -8,6 +8,8 @@ binding = "ASSETS"
 
 [vars]
 OWNER_EMAILS = "nodamohand1@gmail.com"
+# self-hosted clone engine (Colab tunnel); remove to fall back to demo
+CLONE_ENGINE = "voicetut"
 
 [triggers]
 crons = ["15 3 * * *"]
