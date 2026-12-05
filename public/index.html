@@ -3,31 +3,32 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Vela Voice Studio — صوتي · منصة التعليق الصوتي واستنساخ الأصوات</title>
-<meta name="theme-color" content="#070b12" />
+<meta name="description" content="Vela Voice Studio — منصة احترافية للتعليق الصوتي العربي بالذكاء الاصطناعي، مع استنساخ صوتك مرة واحدة والاستماع لكل ما أنتجته." />
+<title>Vela Voice Studio — منصة التعليق الصوتي واستنساخ الأصوات</title>
+<meta name="theme-color" content="#0B0E1D" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/styles.css?v=60" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B0E1D'/%3E%3Cpath d='M20 40V24M28 46V18M36 42V22M44 38V26' stroke='%23D4A853' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="/styles.css?v=70" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B0E1D'/%3E%3Cpath d='M7 8l6 16 6-16' stroke='%23F5F1EA' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M25 10.5c-1.6-1.4-4.4-1.5-5.4.4-1 1.9 1.2 2.9 3 3.5 1.8.6 3.5 1.7 2.5 3.6-1 1.9-3.9 1.7-5.5.3' stroke='%23D4A853' stroke-width='2.3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div id="app" class="shell">
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-mark"><span></span><span></span><span></span><span></span></div>
+      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M6 8l7 17 7-17" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M26.5 10.5c-1.7-1.5-4.6-1.6-5.7.4-1.1 2 1.3 3 3.2 3.7 1.9.7 3.7 1.8 2.6 3.8-1.1 2-4.1 1.8-5.8.3" stroke="#F0D9A3" stroke-width="2.4" stroke-linecap="round"/></svg></div>
       <div>
         <strong>Vela <em>Voice Studio</em></strong>
-        <small>تعليق صوتي واستنساخ أصوات</small>
+        <small>تعليق صوتي عربي واستنساخ صوتك</small>
       </div>
     </div>
     <nav class="nav" id="nav">
       <a href="#/studio" data-route="studio"><i>◉</i> الاستوديو</a>
       <a href="#/library" data-route="library"><i>◍</i> مكتبة الأصوات</a>
-      <a href="#/voice" data-route="voice"><i>◎</i> صوتي المستنسخ</a>
-      <a href="#/history" data-route="history"><i>≡</i> سجلي</a>
-      <a href="#/settings" data-route="settings"><i>⚿</i> الإعدادات</a>
-      <a href="#/admin" data-route="admin" id="nav-admin" hidden><i>⚙</i> لوحة التحكم</a>
+      <a href="#/voice" data-route="voice"><i>◎</i> صوتك المستنسخ</a>
+      <a href="#/history" data-route="history"><i>≡</i> سجلك</a>
+      <a href="#/settings" data-route="settings"><i>⚙</i> الإعدادات</a>
+      <a href="#/admin" data-route="admin" id="nav-admin" hidden><i>⚡</i> لوحة التحكم</a>
     </nav>
     <div class="sidebar-foot">
       <div class="lang-switch" id="lang-switch" role="group" aria-label="Language">
@@ -75,8 +76,8 @@
 </div>
 
 <div class="toast-wrap" id="toasts"></div>
-<script src="/i18n.js?v=50"></script>
-<script src="/app.js?v=50"></script>
+<script src="/i18n.js?v=70"></script>
+<script src="/app.js?v=70"></script>
 
 <div class="modal-backdrop" id="key-modal" hidden>
   <div class="modal">
@@ -100,6 +101,7 @@
   </div>
 </div>
 
+<div class="site-foot">
       <footer class="founder-block" id="founder">
         <img class="founder-photo" src="/founder.jpg" alt="Mostafa Mohamed" loading="lazy" />
         <div class="founder-text">
@@ -111,8 +113,11 @@
             <a href="https://www.behance.net/moustafamohamed58" target="_blank" rel="noopener">Behance</a>
             <a href="https://www.instagram.com/mostafa.adscreator/" target="_blank" rel="noopener">Instagram</a>
             <a href="https://wa.me/message/TCN2P42M7IMHN1" target="_blank" rel="noopener">WhatsApp</a>
+            <a href="https://www.facebook.com/share/1CJMt1sE6x/?mibextid=wwXIfr" target="_blank" rel="noopener">Facebook</a>
+            <a href="https://www.facebook.com/share/1E5CdxkUzk/?mibextid=wwXIfr" target="_blank" rel="noopener">Facebook Page</a>
           </div>
         </div>
       </footer>
+</div>
 </body>
 </html>
