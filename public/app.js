@@ -321,9 +321,7 @@ function viewStudio() {
     <section class="page-head">
       <div>
         <h1>الاستوديو</h1>
-        <p>كل شيء في شاشة واحدة: الصوت، النبرة، النص، والتوليد.</p>
       </div>
-      <div class="row"><span class="pill">المحرك: ${esc(engineLabel())}</span><span class="pill">المتبقي: ${state.me?.quota ? (state.me.quota.unlimited ? '∞' : fmtNum(state.me.quota.chars.left) + ' حرف') : '—'}</span></div>
     </section>
     ${state.me?.hasKeys === false ? `<div class="card key-banner">
       <div>
@@ -1026,7 +1024,7 @@ function viewLibrary() {
   const list = state.voices.filter(v => (d === 'all' || v.dialect === d) && (g === 'all' || v.gender === g));
   main.innerHTML = `
     <section class="page-head">
-      <div><h1>مكتبة الأصوات</h1><p>${state.voices.length} صوتاً متاحاً. اختر صوتاً لاستخدامه في الاستوديو.</p></div>
+      <div><h1>مكتبة الأصوات</h1></div>
     </section>
     <div class="card">
       <div class="chips" id="lib-dialects">
@@ -1061,7 +1059,7 @@ function cloneCard(v) {
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div>
         <h2 style="margin:0">${esc(name)}</h2>
-        <p class="hint" style="margin:6px 0 0">${clone.createdAt ? `استُنسخ في ${new Date(clone.createdAt).toLocaleString('ar-EG')}` : ''}${clone.provider ? ` على محرك ${esc(clone.provider)}` : ''}</p>
+        <p class="hint" style="margin:6px 0 0">${clone.createdAt ? `استُنسخ في ${new Date(clone.createdAt).toLocaleString('ar-EG')}` : ''}</p>
       </div>
       <span class="pill ok">${isEn() ? 'ready' : 'جاهز'}</span>
     </div>
@@ -1069,7 +1067,6 @@ function cloneCard(v) {
       <button class="btn primary" data-use-clone="${esc(v ? v.id : '')}" type="button">${isEn() ? 'Use it in the studio' : 'استخدمه في الاستوديو'}</button>
     </div>
     ${sample ? `<div style="margin-top:14px">
-      <p class="hint" style="margin:0 0 6px">${isEn() ? 'A sample of your cloned voice:' : 'عيّنة من صوتك المستنسخ:'}</p>
       <div class="res-player">
         <audio controls preload="metadata" src="${esc(sample)}" style="width:100%"></audio>
         <a class="icon-btn" href="${esc(sample)}" download="vela-my-voice-sample.wav" title="${isEn() ? 'Download the sample' : 'نزّل العينة'}" aria-label="${isEn() ? 'Download the sample' : 'نزّل العينة'}">
@@ -1085,7 +1082,7 @@ function viewVoice() {
   const hasClone = !!state.me.clone;
   main.innerHTML = `
     <section class="page-head">
-      <div><h1>صوتك المستنسخ</h1><p>الأصوات المستنسخة على حسابك. كل صوت تسمعه وتنزّله من هنا، وتستخدمه في الاستوديو.</p></div>
+      <div><h1>صوتك المستنسخ</h1></div>
     </section>
     ${hasClone ? (mine.length ? mine.map(cloneCard).join('') : cloneCard(null)) : `
       <div class="card">
@@ -1093,15 +1090,7 @@ function viewVoice() {
         <p class="hint">الاستنساخ يبدأ من تاب «استنساخ الصوت»: سجّل من الميكروفون أو ارفع ملفاً، وبعدها يظهر صوتك هنا.</p>
         <a class="btn primary" href="#/clone" style="margin-top:10px">افتح استنساخ الصوت</a>
       </div>`}
-    <div class="card">
-      <h2>كيف نحافظ على جودة الاستنساخ</h2>
-      <ul class="hint" style="line-height:2.1;padding-inline-start:18px">
-        <li>سجّل في غرفة هادئة، والميكروفون على بعد ١٥–٢٠ سم.</li>
-        <li>اقرأ فقرة كاملة بإيقاعك الطبيعي، بدون تمثيل مبالغ.</li>
-        <li>الأفضل دقيقة إلى دقيقتين من الكلام المتصل.</li>
-        <li>لا تستنسخ صوت شخص آخر بدون إذن مكتوب منه.</li>
-      </ul>
-    </div>`;
+`;
   main.querySelectorAll('[data-use-clone]').forEach(b => b.onclick = () => {
     const id = b.dataset.useClone || (state.voices.find(v => v.mine) || {}).id;
     if (id) state.selectedVoice = id;
@@ -1121,7 +1110,9 @@ function viewClone() {
     </section>
     <div class="seg clone-tabs" id="clone-tabs" style="margin-bottom:14px">
       <button type="button" data-ctab="free" class="on">استنساخ مجاني</button>
-      <button type="button" data-ctab="pro" class="soon-tab" disabled aria-disabled="true">استنساخ احترافي<small>Coming Soon</small></button>
+      ${owner
+        ? `<button type="button" data-ctab="pro">استنساخ احترافي</button>`
+        : `<button type="button" data-ctab="pro" class="soon-tab" disabled aria-disabled="true">استنساخ احترافي<small>Coming Soon</small></button>`}
     </div>
     <div class="card" id="new-sample" data-cpane="free">
 
@@ -1199,23 +1190,46 @@ function viewClone() {
     </div>
     <div class="card" id="clone-pro" data-cpane="pro" hidden>
       <h2 style="margin:0 0 8px">استنساخ احترافي</h2>
-      <p class="hint" style="margin:0 0 14px">ابعت تسجيل صوتك على واتساب، ونجهّز لك استنساخك يدوياً — من غير رفع ملفات ولا تسجيل من الموقع.</p>
+      ${owner ? `<p class="hint" style="margin:0 0 14px">الاستنساخ الاحترافي بيمشي على محرك إيليفن لابس، بنفس العينة: من ١٠ ثوانٍ لـ٥ دقائق، بصوتك الطبيعي.</p>
+      <div class="row">
+        <button class="btn primary" id="pro-go" type="button">ارفع عينتك للاستنساخ الاحترافي</button>
+        <a href="#/settings" class="btn ghost">الإعدادات</a>
+      </div>` : `<p class="hint" style="margin:0 0 14px">ابعت تسجيل صوتك على واتساب، ونجهّز لك استنساخك يدوياً — من غير رفع ملفات ولا تسجيل من الموقع.</p>
       <button class="btn primary wa-clone" type="button" disabled aria-disabled="true">
         ابعت تسجيلك على واتساب
       </button>
       <p class="hint soon-note">Coming Soon — بيفتح أول ما محرك الاستنساخ الاحترافي يتوصل.</p>
-      <p class="hint" style="margin:12px 0 0">التسجيل من ٣٠ ثانية لدقيقتين، في مكان هادي، بصوتك الطبيعي.</p>
+      <p class="hint" style="margin:12px 0 0">التسجيل من ٣٠ ثانية لدقيقتين، في مكان هادي، بصوتك الطبيعي.</p>`}
     </div>`;
 
   /* ---------- free or professional: two tabs, one page ---------- */
+  let cloneMode = 'free';
+  /* the tab decides which card you see; the mode decides which engine the one
+     shared form is asking for, so the pro card only sets the mode and hands you
+     the same fields */
+  const applyMode = want => {
+    cloneMode = want;
+    const cb = $('#clone-btn');
+    if (cb) cb.textContent = want === 'pro' ? 'استنسخ احترافي' : 'استنساخ';
+  };
   const ctabs = $('#clone-tabs');
   if (ctabs) ctabs.onclick = e => {
-    const b = e.target.closest('[data-ctab]'); if (!b) return;
+    const b = e.target.closest('[data-ctab]'); if (!b || b.disabled) return;
     const want = b.dataset.ctab;
     ctabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.ctab === want));
     document.querySelectorAll('[data-cpane]').forEach(pane => {
       if (pane.dataset.cpane === want) pane.removeAttribute('hidden'); else pane.setAttribute('hidden', '');
     });
+    applyMode(want);
+  };
+  const proGo = $('#pro-go');
+  if (proGo) proGo.onclick = () => {
+    document.querySelectorAll('[data-cpane]').forEach(pane => {
+      if (pane.dataset.cpane === 'free') pane.removeAttribute('hidden'); else pane.setAttribute('hidden', '');
+    });
+    applyMode('pro');
+    const box = document.getElementById('new-sample');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   /* ---------- one sample, two ways in ---------- */
@@ -1382,8 +1396,11 @@ function viewClone() {
       toast('تم استنساخ صوتك', 'ok');
     } catch (e) {
       /* engine trouble is never spelled out to a user: no keys, no tunnels, no settings */
-      const plain = ['no_clone_engine', 'clone_engine_down', 'provider_limit', 'provider_auth'].includes(e.code)
-        ? (isEn() ? 'Cloning is paused for a moment, try again shortly.' : 'الاستنساخ متوقف مؤقتاً، جرّب بعد شوية.')
+      const engineTrouble = ['no_clone_engine', 'clone_engine_down', 'provider_limit', 'provider_auth'].includes(e.code);
+      const plain = engineTrouble
+        ? (cloneMode === 'pro'
+          ? (isEn() ? 'Professional cloning needs the ElevenLabs key. Add it in Settings.' : 'الاستنساخ الاحترافي محتاج مفتاح إيليفن لابس. ضيفه من الإعدادات.')
+          : (isEn() ? 'Cloning is paused for a moment, try again shortly.' : 'الاستنساخ متوقف مؤقتاً، جرّب بعد شوية.'))
         : e.message;
       if (panel && window.VelaCloneProgress) VelaCloneProgress.set(1, 'error', plain);
       toast(plain, 'err');
@@ -1428,14 +1445,13 @@ function viewHistory() {
   main.innerHTML = `
     <section class="page-head">
       <div><h1>${isEn() ? 'My history' : 'سجلي'}</h1>
-        <p>${isEn() ? 'Every voiceover you have generated, ready to play or download.' : 'كل تعليق أنتجته، جاهز للاستماع أو التنزيل.'}</p></div>
+      </div>
       <a class="btn ghost" href="#/studio">${isEn() ? 'New voiceover' : 'تعليق جديد'}</a>
     </section>
     <div class="stat-row">
       <div class="stat"><b>${fmtNum(items.length)}</b><span>${isEn() ? 'clips' : 'مقطع'}</span></div>
       <div class="stat"><b>${fmtNum(chars)}</b><span>${isEn() ? 'characters voiced' : 'حرفاً منطوقاً'}</span></div>
       <div class="stat"><b>${fmtNum(voices)}</b><span>${isEn() ? 'voices used' : 'صوت مستخدم'}</span></div>
-      <div class="stat"><b>${fmtNum(ready)}</b><span>${isEn() ? 'ready to play' : 'جاهز للتشغيل'}</span></div>
     </div>
     ${items.length ? historyGroups(items) : `<div class="card">${historyGroups(items)}</div>`}`;
 }
@@ -1516,9 +1532,6 @@ async function viewSettings() {
     <section class="page-head">
       <div>
         <h1>${isEn() ? 'Settings' : 'الإعدادات'}</h1>
-        <p>${isEn()
-          ? 'Your own engine keys. Generation runs on your key, it is encrypted on the server, and it is never shown again after saving.'
-          : 'مفاتيحك أنت. التوليد يعمل بمفتاحك، ويُحفظ مشفّراً على الخادم، ولا يظهر كاملاً مرة أخرى بعد الحفظ.'}</p>
       </div>
     </section>
     <div class="card acct-card">
@@ -1529,7 +1542,6 @@ async function viewSettings() {
           <div class="hint">${esc(state.me?.user?.email || '')} · ${state.me?.user?.role === 'admin' ? (isEn() ? 'Owner account' : 'حساب المالك') : (isEn() ? 'Standard account' : 'حساب عادي')}</div>
         </div>
       </div>
-      <p class="hint">${isEn() ? 'Enhance Voice uses your Gemini key below. Without it Enhance Voice stays off and generation works as usual.' : 'ميزة «ضبط النص» تستخدم مفتاح Gemini الموجود تحت. من غير المفتاح تفضل الميزة مقفولة والتوليد شغال عادي.'}</p>
     </div>
     ${isOwner ? `<div class="key-grid">${data.keys.map(keyCard).join('')}</div>` : `<div class="card">
       <h2>${isEn() ? 'Engine keys' : 'مفاتيح المحركات'}</h2>
@@ -1537,12 +1549,7 @@ async function viewSettings() {
         ? 'Your key was entered once when you created the account and it is kept encrypted on the server. It is not shown here and it cannot be read back. If it stops working, ask the owner to replace it.'
         : 'مفتاحك اتسجل مرة واحدة وقت إنشاء الحساب ومحفوظ مشفّراً على الخادم. لا يظهر هنا ولا يمكن قراءته مرة أخرى. لو توقف عن العمل، اطلب من المالك استبداله.'}</p>
     </div>`}
-    <div class="card">
-      <h2>${isEn() ? 'How it works' : 'كيف يعمل'}</h2>
-      <p class="hint">${isEn()
-        ? 'One key is enough to start. Gemini covers every voice in the library. ElevenLabs and MiniMax are what clone your own voice, and they also read any text. If a key stops working the site tells you here, and generation stops instead of quietly switching to another engine.'
-        : 'مفتاح واحد يكفي للبدء. Gemini يقرأ كل أصوات المكتبة. ElevenLabs و MiniMax هما اللذان يستنسخان صوتك، ويقرآن أي نص أيضاً. إذا توقف مفتاح ستجد التنبيه هنا، ويتوقف التوليد بدل التحويل الصامت لمحرك آخر.'}</p>
-    </div>`;
+`;
 
   const msg = (engine, text, kind) => {
     const el = main.querySelector(`[data-msg="${engine}"]`);
@@ -1652,7 +1659,7 @@ function openKeyGate() {
 async function viewAdmin() {
   const tabs = [['overview', 'نظرة عامة'], ['voices', 'الأصوات'], ['tones', 'النبرات'], ['users', 'المستخدمون'], ['settings', 'الإعدادات']];
   main.innerHTML = `
-    <section class="page-head"><div><h1>لوحة التحكم</h1><p>كل ما يخص المكتبة والمحركات والمستخدمين.</p></div></section>
+    <section class="page-head"><div><h1>لوحة التحكم</h1></div></section>
     <div class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${state.adminTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div id="admin-body"><div class="card">جارٍ التحميل…</div></div>`;
   main.querySelector('.tabs').onclick = e => {
@@ -1671,12 +1678,11 @@ async function viewAdmin() {
           <div class="stat"><b>${o.clones}</b><small>استنساخ</small></div>
           <div class="stat"><b>${o.generations}</b><small>تعليق مُنتج</small></div>
           <div class="stat"><b>${o.chars.toLocaleString('ar-EG')}</b><small>حرف تم توليده</small></div>
-          <div class="stat"><b>${o.todayCount}</b><small>اليوم</small></div>
+          <div class="stat"><b>${o.todayCount}</b><small>تعليق اليوم</small></div>
         </div>
       </div>
       <div class="card">
         <h2>حالة المحركات</h2>
-        <p class="hint">المفتاح يُقرأ من متغيرات البيئة على الخادم. لا يظهر في المتصفح أبداً.</p>
         <table><thead><tr><th>المحرك</th><th>الاستنساخ</th><th>التوليد</th><th>الحالة</th></tr></thead><tbody>
           ${Object.entries(o.engine).map(([k, v]) => `<tr>
             <td><b>${esc(k)}</b><div class="hint" style="margin:2px 0 0">${esc(v.label)}</div></td>
@@ -1692,7 +1698,6 @@ async function viewAdmin() {
     body.innerHTML = `
       <div class="card">
         <h2>إضافة صوت</h2>
-        <p class="hint">أضف أي صوت من حسابك على المحرك: الصق معرّف الصوت (voice id) واسمه ولهجته.</p>
         <div class="grid-2" style="grid-template-columns:1fr 1fr">
           <label class="field"><span>الاسم بالعربية</span><input id="v-name" placeholder="مثال: يوسف" /></label>
           <label class="field"><span>المعرّف على المحرك</span><input id="v-pid" placeholder="voice id" dir="ltr" /></label>
@@ -1708,7 +1713,6 @@ async function viewAdmin() {
           <button class="btn ghost" id="v-eleven">أضف أصوات ElevenLabs الجاهزة</button>
           <button class="btn ghost" id="v-gemini">أضف أصوات Gemini الستة</button>
         </div>
-        <p class="hint" style="margin-top:10px">التوليد يبدأ بمحرك الصوت الأساسي؛ إن فشل (انقطاع، حصة، صوت غير متاح) يُعاد الطلب تلقائياً على محرك الاحتياط بنفس النص، بدون أن يلاحظ المستخدم.</p>
       </div>
       <div class="card">
         <h2>الأصوات الحالية</h2>
@@ -1758,7 +1762,6 @@ async function viewAdmin() {
     body.innerHTML = `
       <div class="card">
         <h2>نبرة جديدة</h2>
-        <p class="hint">النبرة تضبط الثبات، التعبير، السرعة، والطبقة.</p>
         <div class="grid-2" style="grid-template-columns:1fr 1fr">
           <label class="field"><span>الاسم</span><input id="t-name" placeholder="راوي وثائقي" /></label>
           <label class="field"><span>الوصف</span><input id="t-desc" placeholder="هادئ ورزين…" /></label>
@@ -1851,7 +1854,7 @@ async function viewAdmin() {
     body.innerHTML = `
       <div class="card">
         <h2>إعدادات المنصة</h2>
-        <p class="hint">اسم الموقع ومحركات التوليد والاستنساخ.</p>
+        
         <label class="field"><span>اسم الموقع</span><input id="s-name" value="${esc(o.settings.site_name)}" /></label>
         <label class="field"><span>محرك الاستنساخ</span>
           <select id="s-clone">
@@ -1862,7 +1865,7 @@ async function viewAdmin() {
       </div>
       <div class="card">
         <h2>مفاتيح المحركات</h2>
-        <p class="hint">كل مستخدم يضيف مفتاحه في «الإعدادات» ويُشفَّر في قاعدة البيانات. مفاتيح الخادم (المتغيرات أدناه) تُستخدم كاحتياط لحساب المالك فقط.</p>
+        
         <table><thead><tr><th>المحرك</th><th>المتغير</th><th>ما يفعله</th></tr></thead><tbody>
           <tr><td>ElevenLabs</td><td dir="ltr" class="mono">ELEVENLABS_API_KEY</td><td>استنساخ فوري + توليد بـ ٣٢ لغة</td></tr>
           <tr><td>MiniMax</td><td dir="ltr" class="mono">MINIMAX_API_KEY</td><td>استنساخ سريع + عربية</td></tr>

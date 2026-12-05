@@ -601,7 +601,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     if (!user) return json({ user: null, engine: providers.readiness(env), keys: keysmod.ENGINES.map(engine => ({ engine, exists: false })), cloneEngine: 'demo', defaultEngine: 'demo', demo: true });
     const kk = await keyringFor(env, user);
     const uq = await usageToday(env, user);
-    const clone = await prep(env, 'SELECT c.*, v.name_ar, v.name FROM clones c JOIN voices v ON v.id = c.voice_id WHERE c.user_id = ?').get(user.id);
+    const clone = await prep(env, 'SELECT c.*, v.name_ar, v.name FROM clones c JOIN voices v ON v.id = c.voice_id WHERE c.user_id = ? ORDER BY c.created_at DESC LIMIT 1').get(user.id);
     return json({
       user: publicUser(user),
       used: uq.chars,
@@ -945,7 +945,9 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
   if (path === '/api/history' && method === 'GET') {
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
-    const rows = await prep(env, 'SELECT * FROM generations WHERE user_id = ? ORDER BY created_at DESC LIMIT 30').all(user.id);
+    /* the history is the user's work: failed attempts are never shown, though the
+       row stays in the table because the daily limit counts only successful ones */
+    const rows = await prep(env, "SELECT * FROM generations WHERE user_id = ? AND status = 'ok' ORDER BY created_at DESC LIMIT 30").all(user.id);
     return json({
       items: rows.map(g => ({
         id: g.id, chars: g.chars, voiceName: g.voice_name, provider: g.provider,
@@ -1003,7 +1005,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
         const sf = `${id('g')}.wav`;
         await prep(env, 'INSERT INTO audio_files(id,mime,data,created_at) VALUES(?,?,?,?)')
           .run(sf, 'audio/wav', providers.bytesToB64(result.probeBytes), now());
-        await prep(env, 'UPDATE clones SET sample_path = ? WHERE user_id = ?').run(sf, user.id);
+        await prep(env, 'UPDATE clones SET sample_path = ? WHERE voice_id = ?').run(sf, voiceId);
         samplePath = `/audio/${sf}`;
       }
       if (result.provider === 'voicetut' && result.refB64) {
@@ -1013,7 +1015,12 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       }
       return json({ ok: true, voice: { id: voiceId, nameAr: voiceName, provider: result.provider, fallback: fallback.provider || null }, sampleUrl: samplePath });
     } catch (e) {
-      return json({ error: e.message }, 502);
+      /* a database or provider stack message is never shown to a user */
+      const msg = String(e && e.message || '');
+      const plain = /[؀-ۿ]/.test(msg) && !/constraint|violates|duplicate key|SQL|column|relation/i.test(msg)
+        ? msg
+        : 'تعذر إكمال الاستنساخ. جرّب تاني بعد شوية.';
+      return json({ error: plain, code: 'clone_failed' }, 502);
     }
   }
 
@@ -1023,6 +1030,15 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
     if (user.role !== 'admin') return json({ error: 'هذه الصفحة للمشرف فقط' }, 403);
 
+    /* read-only schema probe: tells the owner (and me) whether a migration really
+       landed, without touching any data */
+    if (path === '/api/admin/schema' && method === 'GET') {
+      const user = await userFromRequest(env, req);
+      if (!user || user.role !== 'admin') return json({ error: 'غير مصرح' }, 403);
+      const v = await getSetting(env, 'schema_version', '');
+      const cons = await prep(env, "SELECT conname FROM pg_constraint WHERE conrelid = 'clones'::regclass").all();
+      return json({ schema_version: v, clone_constraints: cons.map(c => c.conname) });
+    }
     if (path === '/api/admin/overview' && method === 'GET') {
       const users = Number((await prep(env, 'SELECT COUNT(*) c FROM users').get()).c) || 0;
       const clones = Number((await prep(env, 'SELECT COUNT(*) c FROM clones').get()).c) || 0;
@@ -1039,7 +1055,8 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
           engine: await getSetting(env, 'engine', providers.defaultEngine(env)),
           defaultEngine: providers.defaultEngine(env),
           clone_engine: await getSetting(env, 'clone_engine', 'auto'),
-          site_name: await getSetting(env, 'site_name', 'Vela Voice Studio')
+          site_name: await getSetting(env, 'site_name', 'Vela Voice Studio'),
+          schema_version: await getSetting(env, 'schema_version', '')
         }
       });
     }
@@ -1050,6 +1067,19 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       if (b.clone_engine) await setSetting(env, 'clone_engine', b.clone_engine);
       if (b.site_name) await setSetting(env, 'site_name', b.site_name);
       return json({ ok: true });
+    }
+    if (path === '/api/admin/generations' && method === 'GET') {
+      const q = String(url.searchParams.get('q') || '').trim();
+      const rows = await prep(env, `SELECT g.id, g.user_id, g.text, g.status, g.provider, g.chars, g.created_at, u.email
+        FROM generations g LEFT JOIN users u ON u.id = g.user_id
+        WHERE ($1 = '' OR g.text ILIKE '%' || $1 || '%')
+        ORDER BY g.created_at DESC LIMIT 100`).all(q);
+      return json({ count: rows.length, rows });
+    }
+    let mg = m(/^\/api\/admin\/generations\/([^/]+)$/);
+    if (mg && method === 'DELETE') {
+      await prep(env, 'DELETE FROM generations WHERE id = ?').run(mg[1]);
+      return json({ ok: true, deleted: mg[1] });
     }
     if (path === '/api/admin/users' && method === 'GET') {
       const rows = await prep(env, `SELECT u.id, u.email, u.name, u.role, u.created_at, u.blocked, u.can_clone, u.daily_chars, u.signup_ip, u.last_seen_ip, u.last_seen_at,
@@ -1130,6 +1160,18 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       if (!v) return json({ error: 'صوت غير موجود' }, 404);
       await prep(env, "UPDATE voices SET status='archived' WHERE id = ?").run(v.id);
       return json({ ok: true });
+    }
+    /* remove a voice the owner does not want in the library (a bad clone, a test) */
+    let mv = m(/^\/api\/admin\/voices\/([^/]+)$/);
+    if (mv && method === 'DELETE') {
+      const u = await userFromRequest(env, req);
+      if (!u || u.role !== 'admin') return json({ error: 'غير مصرح' }, 403);
+      const v = await prep(env, 'SELECT id, name FROM voices WHERE id = ?').get(mv[1]);
+      if (!v) return json({ error: 'الصوت غير موجود' }, 404);
+      await prep(env, 'DELETE FROM clones WHERE voice_id = ?').run(v.id);
+      await prep(env, 'DELETE FROM voice_previews WHERE voice_id = ?').run(v.id);
+      await prep(env, 'DELETE FROM voices WHERE id = ?').run(v.id);
+      return json({ ok: true, deleted: v.name });
     }
     if (path === '/api/admin/voices/preset/gemini' && method === 'POST') {
       const presets = [

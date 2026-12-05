@@ -84,7 +84,7 @@ export function id(prefix) {
 export function now() { return new Date().toISOString(); }
 
 let readyPromise = null;
-const SCHEMA_VERSION = 'v5';
+const SCHEMA_VERSION = 'v6';
 
 /* The Workers free plan allows 50 subrequests per invocation, and every Neon
    statement is one subrequest. Schema work therefore runs once, guarded by a
@@ -101,7 +101,10 @@ const ALTERS = [
   "ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ip TEXT DEFAULT ''",
   "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_ip TEXT DEFAULT ''",
   "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TEXT DEFAULT ''",
-  "ALTER TABLE users ADD COLUMN IF NOT EXISTS key_onboarded INTEGER NOT NULL DEFAULT 0"
+  "ALTER TABLE users ADD COLUMN IF NOT EXISTS key_onboarded INTEGER NOT NULL DEFAULT 0",
+  /* one clone per account is a product rule for users, not a schema rule: the
+     owner adds as many voices as he likes, so the unique index has to go */
+  "ALTER TABLE clones DROP CONSTRAINT IF EXISTS clones_user_id_key"
 ];
 
 const VOICE_MAP_SQL = `UPDATE voices AS v SET gemini_voice_id = m.g, style_en = COALESCE(NULLIF(v.style_en, ''), m.s)
