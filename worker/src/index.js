@@ -1052,7 +1052,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       return json({ ok: true });
     }
     if (path === '/api/admin/users' && method === 'GET') {
-      const rows = await prep(env, `SELECT u.id, u.email, u.name, u.role, u.created_at, u.blocked, u.signup_ip, u.last_seen_ip, u.last_seen_at,
+      const rows = await prep(env, `SELECT u.id, u.email, u.name, u.role, u.created_at, u.blocked, u.can_clone, u.daily_chars, u.signup_ip, u.last_seen_ip, u.last_seen_at,
           (SELECT COUNT(*) FROM generations g WHERE g.user_id = u.id AND g.status = 'ok') AS gens
         FROM users u ORDER BY u.created_at DESC LIMIT 500`).all();
       const keyRows = await prep(env, 'SELECT user_id, engine, ok, updated_at FROM user_keys').all();
