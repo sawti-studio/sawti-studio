@@ -4,6 +4,7 @@ import { AZURE_VOICES, AZURE_LOCALES, AZURE_PREVIEW_LINES } from './azure.js';
 import * as providers from './providers.js';
 import * as keysmod from './keys.js';
 import { publicTags, normalizeTags, segment, proposeTags, parseInline, TAG_BY_ID } from './tags.js';
+import { tuneForEngine } from './tashkeel.js';
 
 const MAX_TEXT = 20000;
 const SEGMENT_CHARS = 3000;
@@ -91,14 +92,21 @@ function ownerEmails(env) {
 }
 
 /* ---------------- auth ---------------- */
-async function createUser(env, { email, name, password, role = 'user', dailyChars = 3000, lang = 'ar' }) {
+function clientIp(req) {
+  return String(req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0] || '').trim().slice(0, 60);
+}
+async function touchSeen(env, userId, ip) {
+  if (!userId) return;
+  try { await prep(env, 'UPDATE users SET last_seen_ip = ?, last_seen_at = ? WHERE id = ?').run(ip || '', now(), userId); } catch { /* older rows */ }
+}
+async function createUser(env, { email, name, password, role = 'user', dailyChars = 3000, lang = 'ar', ip = '' }) {
   const clean = String(email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) throw new Error('بريد إلكتروني غير صالح');
   if (String(password || '').length < 8) throw new Error('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
   if (await prep(env, 'SELECT 1 AS x FROM users WHERE email = ?').get(clean)) throw new Error('هذا البريد مسجل بالفعل');
   const uid = id('u');
-  await prep(env, 'INSERT INTO users(id,email,name,pass_hash,role,daily_chars,lang,created_at) VALUES(?,?,?,?,?,?,?,?)')
-    .run(uid, clean, String(name || '').trim() || clean.split('@')[0], await hashPassword(password), role, dailyChars, lang === 'en' ? 'en' : 'ar', now());
+  await prep(env, 'INSERT INTO users(id,email,name,pass_hash,role,daily_chars,lang,created_at,signup_ip,last_seen_ip,last_seen_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+    .run(uid, clean, String(name || '').trim() || clean.split('@')[0], await hashPassword(password), role, dailyChars, lang === 'en' ? 'en' : 'ar', now(), ip || '', ip || '', now());
   return getUserById(env, uid);
 }
 function getUserById(env, uid) {
@@ -221,6 +229,7 @@ async function withAzure(env) {
 async function keyringFor(env, user) {
   if (!user) return { gemini: '', elevenlabs: '', minimax: '' };
   const kk = await keysmod.keyring(env, user.id);
+  if (user.role !== 'admin') kk.no_engine = true;
   if (user.role === 'admin') {
     const server = providers.envKeys(env);
     for (const e of ['gemini', 'elevenlabs', 'minimax']) if (!kk[e] && server[e]) kk[e] = server[e];
@@ -387,10 +396,10 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     const text = String(body.text || '').trim();
     const n = [...text].length;
     if (n < 10) return json({ error: 'اكتب نصاً أطول شوية الأول' }, 400);
-    if (n > 8000) return json({ error: 'النص أطول من 8000 حرف. اختصره قبل التحسين.' }, 400);
+    if (n > 8000) return json({ error: 'النص أطول من 8000 حرف. اختصره قبل ضبط النص.' }, 400);
     const kk = await keyringFor(env, user);
     const key = kk.gemini || '';
-    if (!key) return json({ error: 'التحسين يحتاج مفتاح Gemini. أضفه من الإعدادات.', code: 'no_key' }, 409);
+    if (!key) return json({ error: 'ضبط النص يحتاج مفتاح Gemini. أضفه من الإعدادات.', code: 'no_key' }, 409);
     const dialectLabel = String(body.dialectLabel || '').slice(0, 40);
     const toneLabel = String(body.toneLabel || '').slice(0, 40);
     const prompt = [
@@ -399,7 +408,14 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       toneLabel ? `النبرة المطلوبة: ${toneLabel}.` : '',
       'حسّن النص: وضوح، إيقاع، جمل أقصر، كلمات تنطق بسهولة عند القراءة بصوت عالٍ.',
       'لا تضف معلومات جديدة، ولا تغيّر المعنى، ولا تكتب أي شرح أو مقدمة.',
-      'أعد النص المحسّن فقط، بنفس علامات الأداء الموجودة بين الأقواس المربعة إن وجدت.',
+      /* Wrong harakat are worse than none: the owner confirmed by ear that the
+         undiacritized take pronounces better. So the rewrite never adds tashkeel
+         across the text; only a word whose reading is genuinely ambiguous, and
+         only when the model is sure. */
+      'لا تشكّل النص كله. اترك النص بدون تشكيل كما هو.',
+      'أضف حركات لكلمة واحدة فقط لو كان لها أكثر من قراءة والمعنى يتغير بها، وفقط لو أنت متأكد من القراءة الصح. لو مش متأكد ١٠٠٪ سيب الكلمة بدون أي تشكيل. تشكيل غلط أسوأ من عدم التشكيل.',
+      'اكتب الأرقام والتواريخ والوقت والمبالغ بالحروف في مكانها (مثال: 2026 ← ألفين وستة وعشرين، 10:30 ← عشرة ونص، 1500 جنيه ← ألف وخمسمية جنيه)، من غير ما تغيّر أي رقم أو تفصيلة.',
+      'أعد النص المضبوط فقط، بنفس علامات الأداء الموجودة بين الأقواس المربعة إن وجدت.',
       '', 'النص:', text
     ].filter(Boolean).join('\n');
     const models = [env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash', 'gemini-2.5-flash'];
@@ -431,7 +447,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     }
     if (!improved) {
       if (truncated) return json({ error: 'المحرّك رجّع نسخة ناقصة. جرّب تاني، أو قسّم النص لأجزاء أقصر.', code: 'enhance_truncated' }, 502);
-      return json({ error: 'التحسين مش شغال دلوقتي: ' + lastErr.slice(0, 160), code: 'enhance_failed' }, 502);
+      return json({ error: 'ضبط النص مش شغال دلوقتي: ' + lastErr.slice(0, 160), code: 'enhance_failed' }, 502);
     }
     return json({ text: improved, original: text });
   }
@@ -578,15 +594,19 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     return json({ ok: true, lang });
   }
 
-  /* per-user engine keys */
+  /* per-user engine keys — owner only after onboarding. An ordinary account
+     supplies its key once, at signup, and can never read or change it again. */
+  const keysOwnerOnly = (user) => user.role === 'admin';
   if (path === '/api/me/keys' && method === 'GET') {
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    if (!keysOwnerOnly(user)) return json({ error: 'المفاتيح تُدار من حساب المالك فقط' }, 403);
     return json({ keys: await keysmod.listKeys(env, user.id), engines: keysmod.ENGINES });
   }
   if (path === '/api/me/keys/test' && method === 'POST') {
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    if (!keysOwnerOnly(user)) return json({ error: 'المفاتيح تُدار من حساب المالك فقط' }, 403);
     const body = await req.json().catch(() => ({}));
     const engine = String(body.engine || '');
     if (!keysmod.ENGINES.includes(engine)) return json({ error: 'محرك غير معروف' }, 400);
@@ -604,6 +624,10 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
   if (path === '/api/me/keys' && method === 'POST') {
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    if (!keysOwnerOnly(user)) {
+      const existing = await prep(env, 'SELECT 1 AS x FROM user_keys WHERE user_id = ? LIMIT 1').get(user.id);
+      if (existing) return json({ error: 'مفتاحك محفوظ بالفعل ولا يمكن تغييره من داخل الحساب' }, 403);
+    }
     const body = await req.json().catch(() => ({}));
     const engine = String(body.engine || '');
     if (!keysmod.ENGINES.includes(engine)) return json({ error: 'محرك غير معروف' }, 400);
@@ -614,11 +638,13 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     if (!test.ok) return json({ error: 'المفتاح لم يعمل: ' + test.detail, code: 'key_invalid', detail: test.detail, status: test.status }, 400);
     await keysmod.saveKey(env, user.id, engine, key);
     await keysmod.markTest(env, user.id, engine, true, test.detail);
+    try { await prep(env, 'UPDATE users SET key_onboarded = 1 WHERE id = ?').run(user.id); } catch { /* older rows */ }
     return json({ ok: true, engine, test });
   }
   if (path.startsWith('/api/me/keys/') && method === 'DELETE') {
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    if (!keysOwnerOnly(user)) return json({ error: 'المفاتيح تُدار من حساب المالك فقط' }, 403);
     const engine = path.slice('/api/me/keys/'.length);
     if (!keysmod.ENGINES.includes(engine)) return json({ error: 'محرك غير معروف' }, 400);
     await keysmod.deleteKey(env, user.id, engine);
@@ -673,11 +699,12 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       if (!email || !verified) return back('?google=email');
       let user = await getUserByEmail(env, email);
       if (!user) {
-        const created = await createUser(env, { email, name: claims.name || email.split('@')[0], password: randomToken(24), lang: 'ar' });
+        const created = await createUser(env, { email, name: claims.name || email.split('@')[0], password: randomToken(24), lang: 'ar', ip: clientIp(req) });
         user = created;
       }
       await promoteIfOwner(env, user);
       user = await getUserByEmail(env, email);
+      await touchSeen(env, user.id, clientIp(req));
       await prep(env, 'UPDATE user_keys SET user_id = ? WHERE user_id = ?').run(user.id, 'email:' + email);
       const token = await startSession(env, user.id);
       const hasKeys = await prep(env, 'SELECT 1 AS x FROM user_keys WHERE user_id = ? LIMIT 1').get(user.id);
@@ -695,7 +722,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
   if (path === '/api/auth/signup' && method === 'POST') {
     try {
       const body = await req.json().catch(() => ({}));
-      const created = await createUser(env, body);
+      const created = await createUser(env, { ...body, ip: clientIp(req) });
       const user = await promoteIfOwner(env, created);
       /* A key added for this address before the account existed now belongs to it. */
       await prep(env, 'UPDATE user_keys SET user_id = ? WHERE user_id = ?').run(user.id, 'email:' + String(user.email || '').toLowerCase());
@@ -709,6 +736,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     if (!row || !(await verifyPassword(body.password, row.pass_hash))) return json({ error: 'البريد أو كلمة المرور غير صحيحة' }, 401);
     if (row.blocked) return json({ error: 'هذا الحساب موقوف' }, 403);
     const user = await promoteIfOwner(env, await getUserById(env, row.id));
+    await touchSeen(env, user.id, clientIp(req));
     const token = await startSession(env, user.id);
     return json({ user: publicUser(user) }, 200, { 'set-cookie': sessionCookie(token) });
   }
@@ -821,7 +849,10 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
         ], p.clean.length);
         const parts = segment(p.clean, chunkTags);
         if (!parts.length) continue;
-        const o = await providers.synthesizeTagged(env, { voice, segments: parts, tone, kk });
+        /* Only the words with more than one reading get marked, plus four-digit
+           years spelled out; everything else reaches the engine as written. */
+        const tuned = parts.map(x => ({ ...x, text: tuneForEngine(x.text) }));
+        const o = await providers.synthesizeTagged(env, { voice, segments: tuned, tone, kk });
         outs.push(o);
         for (const t of chunkTags) appliedTags.push(t);
       }
@@ -968,6 +999,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
         }
       });
     }
+
     if (path === '/api/admin/settings' && method === 'POST') {
       const b = await req.json().catch(() => ({}));
       if (b.engine) await setSetting(env, 'engine', b.engine);
@@ -976,13 +1008,24 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       return json({ ok: true });
     }
     if (path === '/api/admin/users' && method === 'GET') {
-      const rows = await prep(env, 'SELECT * FROM users ORDER BY created_at DESC').all();
+      const rows = await prep(env, `SELECT u.id, u.email, u.name, u.role, u.created_at, u.blocked, u.signup_ip, u.last_seen_ip, u.last_seen_at,
+          (SELECT COUNT(*) FROM generations g WHERE g.user_id = u.id AND g.status = 'ok') AS gens
+        FROM users u ORDER BY u.created_at DESC LIMIT 500`).all();
       const keyRows = await prep(env, 'SELECT user_id, engine, ok, updated_at FROM user_keys').all();
       const byUser = {};
       for (const r of keyRows) {
         (byUser[r.user_id] = byUser[r.user_id] || {})[r.engine] = { ok: r.ok === null ? null : !!Number(r.ok), updatedAt: r.updated_at };
       }
-      return json({ users: rows.map(u => ({ ...publicUser(u), blocked: !!u.blocked, createdAt: u.created_at, keys: byUser[u.id] || {} })) });
+      return json({ users: (rows.results || []).map(u => ({
+        ...publicUser(u),
+        blocked: !!u.blocked,
+        createdAt: u.created_at,
+        signupIp: u.signup_ip || '',
+        lastSeenIp: u.last_seen_ip || '',
+        lastSeenAt: u.last_seen_at || '',
+        generations: Number(u.gens) || 0,
+        keys: byUser[u.id] || {}
+      })) });
     }
     let mm = m(/^\/api\/admin\/users\/([^/]+)$/);
     if (mm && method === 'PATCH') {

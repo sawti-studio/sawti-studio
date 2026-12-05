@@ -408,7 +408,7 @@ function viewStudio() {
         <div class="editor-foot">
           <span class="mono seg-note" id="seg-note"></span>
           <div class="row">
-            <button class="btn ghost" id="enhance" type="button">✨ تحسين</button>
+            <button class="btn ghost" id="enhance" type="button">✨ ضبط النص</button>
             <button class="btn ghost" id="clear-text" type="button">مسح</button>
             <button class="btn primary" id="generate" type="button">توليد التعليق</button>
           </div>
@@ -473,7 +473,7 @@ function viewStudio() {
     if (text.length < 10) return toast(isEn() ? 'Write a little more first' : 'اكتب نصاً أطول شوية الأول', 'warn');
     enhBtn.disabled = true;
     const label = enhBtn.textContent;
-    enhBtn.textContent = isEn() ? 'Improving…' : 'جارٍ التحسين…';
+    enhBtn.textContent = isEn() ? 'Tuning text…' : 'جارٍ ضبط النص…';
     panel.innerHTML = enhancePanelHtml();
     try {
       const r = await api('/api/enhance', { method: 'POST', body: JSON.stringify({
@@ -487,7 +487,7 @@ function viewStudio() {
       panel.innerHTML = enhancePanelHtml();
       bindEnhancePanel();
     } catch (e) {
-      toast(e.message || (isEn() ? 'Could not improve the script' : 'تعذر تحسين النص'), 'err');
+      toast(e.message || (isEn() ? 'Could not tune the text' : 'تعذر ضبط النص'), 'err');
     } finally {
       enhBtn.disabled = false; enhBtn.textContent = label;
     }
@@ -664,19 +664,19 @@ function enhancePanelHtml() {
   if (!e || !e.text) {
     return `<div class="card enhance-card enhance-empty">
       <div class="enhance-head">
-        <b>${isEn() ? 'Improved script' : 'النسخة المحسّنة'}</b>
-        <small>${isEn() ? 'appears here after you press ✨ Improve' : 'تظهر هنا بعد ما تضغط ✨ تحسين'}</small>
+        <b>${isEn() ? 'Tuned script' : 'النسخة المضبوطة'}</b>
+        <small>${isEn() ? 'appears here after you press ✨ Text tuning' : 'تظهر هنا بعد ما تضغط ✨ ضبط النص'}</small>
       </div>
-      <p class="hint" style="margin:0">${isEn() ? 'The rewritten script lands here, and you choose whether to use it or keep yours.' : 'النسخة المحسّنة تظهر هنا، وتختار تستخدمها أو تسيب الأصلية زي ما هي.'}</p>
+      <p class="hint" style="margin:0">${isEn() ? 'The rewritten script lands here, and you choose whether to use it or keep yours.' : 'النسخة المضبوطة تظهر هنا، وتختار تستخدمها أو تسيب الأصلية زي ما هي.'}</p>
     </div>`;
   }
   const usingEnhanced = !!e.active;
   return `<div class="card enhance-card">
     <div class="enhance-head">
-      <b>${isEn() ? 'Improved script' : 'النسخة المحسّنة'}</b>
+      <b>${isEn() ? 'Tuned script' : 'النسخة المضبوطة'}</b>
       <div class="row">
         <span class="pill ${usingEnhanced ? 'ok' : ''}">${usingEnhanced
-          ? (isEn() ? 'in use now: improved' : 'المستخدمة الآن: المحسّنة')
+          ? (isEn() ? 'in use now: tuned' : 'المستخدمة الآن: المضبوطة')
           : (isEn() ? 'in use now: yours' : 'المستخدمة الآن: الأصلية')}</span>
         <button class="btn ghost ${usingEnhanced ? '' : 'on'}" id="enh-reject" type="button">${isEn() ? 'Keep mine' : 'سيب الأصلي'}</button>
         <button class="btn primary ${usingEnhanced ? 'on' : ''}" id="enh-use" type="button">${isEn() ? 'Use it' : 'استخدمها'}</button>
@@ -684,7 +684,7 @@ function enhancePanelHtml() {
     </div>
     <div class="enhance-grid">
       <div><small>${isEn() ? 'You wrote' : 'اللي كتبته'}</small><p class="enhance-text">${esc(e.original)}</p></div>
-      <div><small>${isEn() ? 'Improved' : 'المحسّن'}</small><p class="enhance-text improved">${esc(e.text)}</p></div>
+      <div><small>${isEn() ? 'Tuned' : 'المضبوط'}</small><p class="enhance-text improved">${esc(e.text)}</p></div>
     </div>
   </div>`;
 }
@@ -715,7 +715,7 @@ function bindEnhancePanel() {
     if (panel) panel.innerHTML = enhancePanelHtml();
     bindEnhancePanel();
     await syncTagsForActive();
-    toast(isEn() ? 'Improved script is in the box' : 'النسخة المحسّنة بقت في الصندوق', 'ok');
+    toast(isEn() ? 'Tuned script is in the box' : 'النسخة المضبوطة بقت في الصندوق', 'ok');
   };
   const rej = $('#enh-reject');
   if (rej) rej.onclick = async () => {
@@ -1414,7 +1414,7 @@ async function viewSettings() {
           <div class="hint">${esc(state.me?.user?.email || '')} · ${state.me?.user?.role === 'admin' ? (isEn() ? 'Owner account' : 'حساب المالك') : (isEn() ? 'Standard account' : 'حساب عادي')}</div>
         </div>
       </div>
-      <p class="hint">${isEn() ? 'The script enhancer uses your Gemini key below. Without it the enhancer stays off and generation works as usual.' : 'ميزة «تحسين» النص تستخدم مفتاح Gemini الموجود تحت. من غير المفتاح تفضل الميزة مقفولة والتوليد شغال عادي.'}</p>
+      <p class="hint">${isEn() ? 'Text tuning uses your Gemini key below. Without it text tuning stays off and generation works as usual.' : 'ميزة «ضبط النص» تستخدم مفتاح Gemini الموجود تحت. من غير المفتاح تفضل الميزة مقفولة والتوليد شغال عادي.'}</p>
     </div>
     <div class="key-grid">${data.keys.map(keyCard).join('')}</div>
     <div class="card">

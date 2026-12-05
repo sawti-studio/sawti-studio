@@ -97,7 +97,11 @@ const ALTERS = [
   "ALTER TABLE voices ADD COLUMN IF NOT EXISTS gemini_voice_id TEXT DEFAULT ''",
   "ALTER TABLE voices ADD COLUMN IF NOT EXISTS eleven_voice_id TEXT DEFAULT ''",
   "ALTER TABLE voices ADD COLUMN IF NOT EXISTS minimax_voice_id TEXT DEFAULT ''",
-  "ALTER TABLE voices ADD COLUMN IF NOT EXISTS style_en TEXT DEFAULT ''"
+  "ALTER TABLE voices ADD COLUMN IF NOT EXISTS style_en TEXT DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ip TEXT DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_ip TEXT DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TEXT DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN IF NOT EXISTS key_onboarded INTEGER NOT NULL DEFAULT 0"
 ];
 
 const VOICE_MAP_SQL = `UPDATE voices AS v SET gemini_voice_id = m.g, style_en = COALESCE(NULLIF(v.style_en, ''), m.s)

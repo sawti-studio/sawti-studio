@@ -87,7 +87,9 @@ export function keys(env, kk) {
   if (!kk) return envKeys(env);
   return {
     gemini: kk.gemini || '', elevenlabs: kk.elevenlabs || '', minimax: kk.minimax || '',
-    voicetut: env.SAWTI_TTS_URL || '',
+    /* The engine is the owner's: an ordinary account never gets its URL, and so
+       never gets a route to it, whatever the client sends. */
+    voicetut: kk && kk.no_engine ? '' : (env.SAWTI_TTS_URL || ''),
     azure: env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && String(env.AZURE_TTS_ENABLED) === '1' ? 'azure' : ''
   };
 }
@@ -339,10 +341,21 @@ export async function ownTts(env, { text, refB64, refText, speaker, language, nu
   if (guidanceScale) body.guidance_scale = guidanceScale;
   const base = String(url).replace(/\/+$/, '');
   const endpoint = /\/speak$/.test(base) ? base : base + '/speak';
-  const res = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  let res;
+  try {
+    res = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  } catch (e) {
+    const err = new Error('محرك الصوت متوقف مؤقتاً. جرّب بعد دقيقتين، أو استخدم صوتاً من المكتبة في هذه الأثناء.');
+    err.code = 'engine_down';
+    err.status = 530;
+    throw err;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error) {
-    const err = new Error('محركنا الخاص: ' + String(data.error || res.status).slice(0, 200));
+    const down = res.status === 530 || res.status === 521 || res.status === 522 || res.status === 523 || res.status >= 500 || res.status === 0;
+    const err = down
+      ? Object.assign(new Error('محرك الصوت متوقف مؤقتاً. جرّب بعد دقيقتين، أو استخدم صوتاً من المكتبة في هذه الأثناء.'), { code: 'engine_down' })
+      : Object.assign(new Error('محركنا الخاص: ' + String(data.error || res.status).slice(0, 200)), {});
     err.status = res.status;
     throw err;
   }
