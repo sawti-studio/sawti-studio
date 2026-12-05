@@ -675,3 +675,26 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
 @media (max-width:520px){
   .nav a{font-size:.78rem;padding:7px 8px}
 }
+
+/* ---------- one identity across every tab ----------
+   Every screen is the same page: same heading scale, same card surface, same
+   chip and button shapes. These overrides win over the per-tab rules above so a
+   tab can never drift into its own look. */
+.page-head{margin-bottom:20px;align-items:flex-start}
+.page-head h1{font-size:1.55rem;line-height:1.25;letter-spacing:-.01em;font-weight:800}
+.page-head p{font-size:.93rem;line-height:1.75}
+.card,.result-card,.day-block,.acct-card,.clone-card{
+  border-radius:18px;border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(245,241,234,.055),rgba(245,241,234,.022));
+  box-shadow:var(--shadow);
+}
+.card{padding:20px}
+.ws > aside.card,.ws > section.card{padding:18px}
+.key-grid > *,.stat{border-radius:14px}
+.stat-row{gap:12px;margin-bottom:18px}
+.day-block{padding:16px;margin-bottom:18px}
+.chip,.tag-chip,.pill,.seg button{border-radius:99px}
+.btn{border-radius:12px}
+.field input,.field select,.field textarea,textarea.editor{border-radius:12px}
+h2{font-size:1.12rem;letter-spacing:-.01em}
+h3{font-size:1rem}

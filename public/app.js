@@ -27,7 +27,13 @@ const DIALECTS = [
   ['ly', 'ليبية'], ['tn', 'تونسية'], ['dz', 'جزائرية'], ['ma', 'مغربية'], ['msa', 'فصحى'], ['en', 'إنجليزي']
 ];
 const GENDERS = [['all', 'الكل'], ['male', 'رجالي'], ['female', 'نسائي'], ['child', 'أطفال']];
-const dialectName = code => (DIALECTS.find(d => d[0] === code) || [code, code])[1];
+const DIALECT_EN = {
+  all: 'All dialects', eg: 'Egyptian', sa: 'Saudi', ae: 'Emirati', kw: 'Kuwaiti', qa: 'Qatari',
+  bh: 'Bahraini', om: 'Omani', jo: 'Jordanian', lb: 'Lebanese', sy: 'Syrian', sham: 'Levantine',
+  ps: 'Palestinian', iq: 'Iraqi', ye: 'Yemeni', sd: 'Sudanese', ly: 'Libyan', tn: 'Tunisian',
+  dz: 'Algerian', ma: 'Moroccan', ms: 'Standard Arabic', msa: 'Standard Arabic', fusha: 'Standard Arabic', fushaa: 'Standard Arabic', standard: 'Standard Arabic', en: 'English', ar: 'Arabic'
+};
+const dialectName = code => (isEn() && DIALECT_EN[code]) || (DIALECTS.find(d => d[0] === code) || [code, code])[1];
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -880,7 +886,9 @@ function voiceCards() {
     if (state.gender === 'child') return `<div class="empty" style="grid-column:1/-1">لا توجد أصوات أطفال على المحرك الحالي. القسم جاهز، ويُملأ عند إضافة صوت طفل مصمم.</div>`;
     return `<div class="empty" style="grid-column:1/-1">لا أصوات في هذا التصنيف بعد.</div>`;
   }
-  const gLabel = v => v.gender === 'female' ? 'نسائي' : v.gender === 'child' ? 'أطفال' : v.gender === 'neutral' ? 'محايد' : 'رجالي';
+  const gLabel = v => isEn()
+    ? (v.gender === 'female' ? 'Female' : v.gender === 'child' ? 'Kids' : v.gender === 'neutral' ? 'Neutral' : 'Male')
+    : (v.gender === 'female' ? 'نسائي' : v.gender === 'child' ? 'أطفال' : v.gender === 'neutral' ? 'محايد' : 'رجالي');
   return list.map(v => `
     <button class="voice ${v.id === state.selectedVoice ? 'on' : ''}" data-voice="${v.id}">
       ${v.hasPreview || v.mine ? `<span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>` : ''}
