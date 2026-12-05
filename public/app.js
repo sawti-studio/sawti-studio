@@ -400,16 +400,17 @@ function viewStudio() {
           <div id="tag-proposals"></div>
         </div>
 
-        <textarea class="editor" id="editor" placeholder="اكتب هنا النص الذي تريد سماعه بصوت ${esc(v ? v.nameAr : 'مختار')}..."></textarea>
+        <textarea class="editor" id="editor" maxlength="20000" placeholder="اكتب هنا النص الذي تريد سماعه بصوت ${esc(v ? v.nameAr : 'مختار')}..."></textarea>
         <div id="gen-note"></div>
         <div class="editor-foot">
-          <span class="mono" id="counters">٠ حرفاً · ٠ كلمة · ٠ ثانية تقريباً</span>
-          <span class="mono quota-live" id="quota-live"></span>
+          <span class="mono seg-note" id="seg-note"></span>
           <div class="row">
+            <button class="btn ghost" id="enhance" type="button">✨ تحسين</button>
             <button class="btn ghost" id="clear-text" type="button">مسح</button>
             <button class="btn primary" id="generate" type="button">توليد التعليق</button>
           </div>
         </div>
+        <div id="enhance-panel"></div>
         <div id="result" class="result-slot"></div>
         <details class="ws-history">
           <summary>آخر ما أنتجته</summary>
@@ -463,6 +464,45 @@ function viewStudio() {
   $('#auto-tags').onclick = autoTags;
   if (state.autoNote) renderAutoNote();
   $('#clear-text').onclick = () => { ed.value = ''; state.draftText = ''; updateCounters(); renderAppliedTags(); };
+  const enhBtn = $('#enhance');
+  if (enhBtn) enhBtn.onclick = async () => {
+    const text = ed.value.trim();
+    const panel = $('#enhance-panel');
+    if (text.length < 10) return toast(isEn() ? 'Write a little more first' : 'اكتب نصاً أطول شوية الأول', 'warn');
+    enhBtn.disabled = true;
+    const label = enhBtn.textContent;
+    enhBtn.textContent = isEn() ? 'Improving…' : 'جارٍ التحسين…';
+    panel.innerHTML = '';
+    try {
+      const r = await api('/api/enhance', { method: 'POST', body: JSON.stringify({
+        text,
+        dialectLabel: state.dialect && state.dialect !== 'all' ? dialectName(state.dialect) : '',
+        toneLabel: tone ? tname(tone) : ''
+      }) });
+      const improved = (r.text || '').trim();
+      if (!improved) throw new Error(isEn() ? 'No result' : 'مفيش نتيجة');
+      panel.innerHTML = `
+        <div class="card enhance-card">
+          <div class="enhance-head">
+            <b>${isEn() ? 'Improved script' : 'النسخة المحسّنة'}</b>
+            <div class="row">
+              <button class="btn ghost" id="enh-reject" type="button">${isEn() ? 'Keep mine' : 'سيب الأصلي'}</button>
+              <button class="btn primary" id="enh-use" type="button">${isEn() ? 'Use it and generate' : 'استخدمها وولّد'}</button>
+            </div>
+          </div>
+          <div class="enhance-grid">
+            <div><small>${isEn() ? 'You wrote' : 'اللي كتبته'}</small><p class="enhance-text">${esc(text)}</p></div>
+            <div><small>${isEn() ? 'Improved' : 'المحسّن'}</small><p class="enhance-text improved">${esc(improved)}</p></div>
+          </div>
+        </div>`;
+      $('#enh-reject').onclick = () => { panel.innerHTML = ''; };
+      $('#enh-use').onclick = () => { ed.value = improved; state.draftText = improved; updateCounters(); panel.innerHTML = ''; generate(); };
+    } catch (e) {
+      toast(e.message || (isEn() ? 'Could not improve the script' : 'تعذر تحسين النص'), 'err');
+    } finally {
+      enhBtn.disabled = false; enhBtn.textContent = label;
+    }
+  };
   $('#generate').onclick = generate;
   const goSet = $('#go-settings');
   if (goSet) goSet.onclick = () => { location.hash = '#/settings'; };
@@ -694,7 +734,10 @@ function updateCounters() {
   const chars = [...text].length;
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const secs = Math.round(chars / 14);
-  $('#counters').textContent = `${chars} حرفاً · ${words} كلمة · ${secs} ثانية تقريباً`;
+  const cEl = $('#counters');
+  if (cEl) cEl.textContent = `${chars} حرفاً · ${words} كلمة · ${secs} ثانية تقريباً`;
+  const segEl = $('#seg-note');
+  if (segEl) segEl.textContent = chars > 3000 ? `· هيتولّد على ${Math.ceil(chars / 3000)} أجزاء` : '';
   const live = $('#quota-live');
   if (live) {
     const q = state.me?.quota;
@@ -715,6 +758,23 @@ async function generate() {
   const btn = $('#generate');
   btn.disabled = true;
   btn.textContent = 'جارٍ التوليد…';
+  const segs = Math.ceil([...text].length / 3000);
+  let progTimer = null;
+  const noteBox = document.getElementById('gen-note');
+  if (segs > 1 && noteBox) {
+    const t0 = Date.now();
+    noteBox.innerHTML = `<div class="notice info gen-progress">
+      <span>${isEn() ? `Long script: generating in ${segs} parts. Keep this page open.` : `نص طويل — بيتم توليده على ${segs} أجزاء. سيب الصفحة مفتوحة.`}
+      <b class="mono" id="gen-elapsed">0:00</b></span>
+      <div class="progress"><i></i></div>
+    </div>`;
+    progTimer = setInterval(() => {
+      const el = document.getElementById('gen-elapsed');
+      if (!el) return;
+      const d = Math.floor((Date.now() - t0) / 1000);
+      el.textContent = Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0');
+    }, 1000);
+  }
   try {
     const out = await api('/api/tts', {
       method: 'POST',
@@ -744,6 +804,8 @@ async function generate() {
       </div>`;
     }
   } finally {
+    if (progTimer) clearInterval(progTimer);
+    if (segs > 1 && noteBox && noteBox.querySelector('.gen-progress')) noteBox.innerHTML = '';
     btn.disabled = false;
     btn.textContent = 'توليد التعليق';
   }
@@ -904,10 +966,50 @@ function viewVoice() {
 }
 
 /* ---------------- history ---------------- */
+function dayLabel(d) {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const that = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = Math.round((today - that) / 86400000);
+  if (diff === 0) return isEn() ? 'Today' : 'النهارده';
+  if (diff === 1) return isEn() ? 'Yesterday' : 'امبارح';
+  return d.toLocaleDateString(isEn() ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function historyGroups(items) {
+  if (!items.length) return `<div class="empty">${isEn() ? 'Nothing yet. Your first voiceover will appear here.' : 'لا شيء بعد. أول تعليق لك سيظهر هنا.'}</div>`;
+  const days = new Map();
+  for (const h of items) {
+    const d = new Date(h.createdAt);
+    const key = d.toDateString();
+    if (!days.has(key)) days.set(key, { d, rows: [] });
+    days.get(key).rows.push(h);
+  }
+  return [...days.values()].map(({ d, rows }) => `
+    <div class="day-block">
+      <div class="day-head"><b>${esc(dayLabel(d))}</b><span class="mono">${rows.length} ${isEn() ? (rows.length === 1 ? 'clip' : 'clips') : 'مقطع'}</span></div>
+      ${historyList(rows)}
+    </div>`).join('');
+}
+
 function viewHistory() {
+  const items = state.history || [];
+  const ready = items.filter(h => h.url).length;
+  const chars = items.reduce((a, h) => a + (h.chars || 0), 0);
+  const voices = new Set(items.map(h => h.voiceName).filter(Boolean)).size;
   main.innerHTML = `
-    <section class="page-head"><div><h1>سجلي</h1><p>كل تعليق أنتجته، جاهز للاستماع أو التنزيل.</p></div></section>
-    <div class="card">${historyList(state.history)}</div>`;
+    <section class="page-head">
+      <div><h1>${isEn() ? 'My history' : 'سجلي'}</h1>
+        <p>${isEn() ? 'Every voiceover you have generated, ready to play or download.' : 'كل تعليق أنتجته، جاهز للاستماع أو التنزيل.'}</p></div>
+      <a class="btn ghost" href="#/studio">${isEn() ? 'New voiceover' : 'تعليق جديد'}</a>
+    </section>
+    <div class="stat-row">
+      <div class="stat"><b>${fmtNum(items.length)}</b><span>${isEn() ? 'clips' : 'مقطع'}</span></div>
+      <div class="stat"><b>${fmtNum(chars)}</b><span>${isEn() ? 'characters voiced' : 'حرفاً منطوقاً'}</span></div>
+      <div class="stat"><b>${fmtNum(voices)}</b><span>${isEn() ? 'voices used' : 'صوت مستخدم'}</span></div>
+      <div class="stat"><b>${fmtNum(ready)}</b><span>${isEn() ? 'ready to play' : 'جاهز للتشغيل'}</span></div>
+    </div>
+    ${items.length ? historyGroups(items) : `<div class="card">${historyGroups(items)}</div>`}`;
 }
 
 /* ---------------- admin ---------------- */
@@ -989,6 +1091,16 @@ async function viewSettings() {
           : 'مفاتيحك أنت. التوليد يعمل بمفتاحك، ويُحفظ مشفّراً على الخادم، ولا يظهر كاملاً مرة أخرى بعد الحفظ.'}</p>
       </div>
     </section>
+    <div class="card acct-card">
+      <div class="acct-line">
+        <div class="avatar">${esc((state.me?.name || "?").trim().charAt(0))}</div>
+        <div>
+          <b>${esc(state.me?.name || '')}</b>
+          <div class="hint">${esc(state.me?.email || '')} · ${state.me?.role === 'admin' ? (isEn() ? 'Owner account' : 'حساب المالك') : (isEn() ? 'Standard account' : 'حساب عادي')}</div>
+        </div>
+      </div>
+      <p class="hint">${isEn() ? 'The script enhancer uses your Gemini key below. Without it the enhancer stays off and generation works as usual.' : 'ميزة «تحسين» النص تستخدم مفتاح Gemini الموجود تحت. من غير المفتاح تفضل الميزة مقفولة والتوليد شغال عادي.'}</p>
+    </div>
     <div class="key-grid">${data.keys.map(keyCard).join('')}</div>
     <div class="card">
       <h2>${isEn() ? 'How it works' : 'كيف يعمل'}</h2>

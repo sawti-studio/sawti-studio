@@ -1,10 +1,12 @@
 /* Sawti Studio on Cloudflare Workers: same API, same schema, audio in Postgres. */
 import { prepare as prep, q, id, now, ready, getSetting, setSetting } from './db.js';
+import { AZURE_VOICES, AZURE_LOCALES, AZURE_PREVIEW_LINES } from './azure.js';
 import * as providers from './providers.js';
 import * as keysmod from './keys.js';
 import { publicTags, normalizeTags, segment, proposeTags, parseInline, TAG_BY_ID } from './tags.js';
 
-const MAX_TEXT = 3000;
+const MAX_TEXT = 20000;
+const SEGMENT_CHARS = 3000;
 const PBKDF2_ITER = 100000;
 
 /* ---------------- helpers ---------------- */
@@ -204,6 +206,11 @@ async function cloneEngine(env, kk) {
 }
 
 /* The account's own keys; the server keys are a fallback for the admin only. */
+async function withAzure(env) {
+  if (env.AZURE_TTS_ENABLED !== undefined) return env;
+  return { ...env, AZURE_TTS_ENABLED: await getSetting(env, 'azure_enabled', '0') };
+}
+
 async function keyringFor(env, user) {
   if (!user) return { gemini: '', elevenlabs: '', minimax: '' };
   const kk = await keysmod.keyring(env, user.id);
@@ -287,6 +294,32 @@ const TERMS_EN = `
 <h2>Accounts</h2>
 <p>Accounts that abuse the service can be suspended. You can delete your account at any time, as described in the privacy policy.</p>`;
 
+/* split a script on sentence boundaries so no chunk exceeds the segment size */
+function splitSentences(text, max) {
+  const chars = [...text];
+  if (chars.length <= max) return [text];
+  const out = [];
+  let buf = '';
+  const push = () => { if (buf.trim()) out.push(buf.trim()); buf = ''; };
+  for (const sentence of text.split(/(?<=[.!?؟…۔])\s+|\n+/)) {
+    if ([...buf].length + [...sentence].length > max && buf) push();
+    if ([...sentence].length > max) {
+      // a single huge sentence: cut on the last space that fits
+      let rest = sentence;
+      while ([...rest].length > max) {
+        const slice = [...rest].slice(0, max).join('');
+        const cut = Math.max(slice.lastIndexOf(' '), slice.lastIndexOf('،'), slice.lastIndexOf(','));
+        const at = cut > max * 0.6 ? cut : max;
+        out.push([...rest].slice(0, at).join('').trim());
+        rest = [...rest].slice(at).join('').trim();
+      }
+      buf = rest;
+    } else buf += (buf ? ' ' : '') + sentence;
+  }
+  push();
+  return out.length ? out : [text];
+}
+
 /* ---------------- router ---------------- */
 async function route(env, req) {
   const url = new URL(req.url);
@@ -339,6 +372,47 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     return json({ ok: true, url: u });
   }
 
+  /* the script enhancer: same text, better delivery, in the user's own dialect and tone */
+  if (path === '/api/enhance' && method === 'POST') {
+    const user = await userFromRequest(env, req);
+    if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    const body = await req.json().catch(() => ({}));
+    const text = String(body.text || '').trim();
+    const n = [...text].length;
+    if (n < 10) return json({ error: 'اكتب نصاً أطول شوية الأول' }, 400);
+    if (n > 8000) return json({ error: 'النص أطول من 8000 حرف. اختصره قبل التحسين.' }, 400);
+    const kk = await keyringFor(env, user);
+    const key = kk.gemini || '';
+    if (!key) return json({ error: 'التحسين يحتاج مفتاح Gemini. أضفه من الإعدادات.', code: 'no_key' }, 409);
+    const dialectLabel = String(body.dialectLabel || '').slice(0, 40);
+    const toneLabel = String(body.toneLabel || '').slice(0, 40);
+    const prompt = [
+      'أنت محرر نصوص محترف للتعليق الصوتي بالعربية.',
+      dialectLabel ? `اكتب بنفس لهجة النص (${dialectLabel}) ولا تحوّلها إلى الفصحى.` : 'حافظ على لهجة النص كما هي.',
+      toneLabel ? `النبرة المطلوبة: ${toneLabel}.` : '',
+      'حسّن النص: وضوح، إيقاع، جمل أقصر، كلمات تنطق بسهولة عند القراءة بصوت عالٍ.',
+      'لا تضف معلومات جديدة، ولا تغيّر المعنى، ولا تكتب أي شرح أو مقدمة.',
+      'أعد النص المحسّن فقط، بنفس علامات الأداء الموجودة بين الأقواس المربعة إن وجدت.',
+      '', 'النص:', text
+    ].filter(Boolean).join('\n');
+    const models = [env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash', 'gemini-2.5-flash'];
+    let improved = '', lastErr = '';
+    for (const model of models) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) { lastErr = (d.error && d.error.message) || ('HTTP ' + r.status); continue; }
+        improved = ((d.candidates || [])[0]?.content?.parts || []).map(x => x.text || '').join('').trim();
+        if (improved) break;
+      } catch (e) { lastErr = String(e.message || e); }
+    }
+    if (!improved) return json({ error: 'التحسين مش شغال دلوقتي: ' + lastErr.slice(0, 160), code: 'enhance_failed' }, 502);
+    return json({ text: improved, original: text });
+  }
+
   /* a voice preview: cached audio, never a fresh generation, never the user's quota */
   if (path.startsWith('/api/voice/') && path.endsWith('/preview') && method === 'GET') {
     const user = await userFromRequest(env, req);
@@ -356,6 +430,46 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     return json({ missing: true }, 404);
   }
 
+  /* Azure: status + the one-switch seeding of the 32 Arabic voices (owner only).
+     Nothing is created until the owner's key is in the Worker secrets and
+     `azure_enabled` is '1'. */
+  if (path === '/api/admin/azure' && method === 'GET') {
+    const user = await userFromRequest(env, req);
+    if (!user || user.role !== 'admin') return json({ error: 'غير مصرح' }, 403);
+    const e2 = await withAzure(env);
+    const flag = String(e2.AZURE_TTS_ENABLED) === '1';
+    const hasKey = !!env.AZURE_SPEECH_KEY;
+    const region = env.AZURE_SPEECH_REGION || '';
+    const seeded = await prep(env, `SELECT COUNT(*) c FROM voices WHERE provider = 'azure' AND is_library = 1`).get();
+    const covered = await prep(env, `SELECT COUNT(*) c FROM voices v JOIN voice_previews p ON p.voice_id = v.id WHERE v.provider = 'azure'`).get();
+    return json({
+      ready: flag && hasKey && !!region, flag, hasKey, region,
+      seeded: Number(seeded.c) || 0, previews: Number(covered.c) || 0,
+      voices: AZURE_VOICES.map(([locale, shortName, gender, nameAr]) => ({ locale, shortName, gender, nameAr })),
+      locales: AZURE_LOCALES
+    });
+  }
+  if (path === '/api/admin/azure/seed' && method === 'POST') {
+    const user = await userFromRequest(env, req);
+    if (!user || user.role !== 'admin') return json({ error: 'غير مصرح' }, 403);
+    const e2 = await withAzure(env);
+    if (String(e2.AZURE_TTS_ENABLED) !== '1' || !env.AZURE_SPEECH_KEY || !env.AZURE_SPEECH_REGION) {
+      return json({ error: 'أزور لسه مقفول: المفتاح والمنطقة والفلاج لازم يكونوا جاهزين الأول.', code: 'azure_off' }, 409);
+    }
+    let added = 0;
+    for (const [locale, shortName, gender, nameAr] of AZURE_VOICES) {
+      const d = (AZURE_LOCALES.find(l => l.locale === locale) || {}).dialect || 'eg';
+      const vid = 'v_az_' + shortName.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const exists = await prep(env, 'SELECT id FROM voices WHERE id = ?').get(vid);
+      if (exists) continue;
+      await prep(env, `INSERT INTO voices(id,owner_id,name_ar,name_en,provider,provider_voice_id,gender,dialect,style,is_library,status,sort,created_at)
+        VALUES(?,NULL,?,?, 'azure', ?, ?, ?, ?, 1, 'active', 100, ?)`)
+        .run(vid, nameAr, shortName.replace('Neural', ''), shortName, gender, d, 'خبر', now());
+      added++;
+    }
+    return json({ added, note: 'الأصوات اتضافت من غير معاينات. شغّل /api/admin/previews لبناء عيناتها.' });
+  }
+
   /* build previews for library voices, a few at a time (owner only) */
   if (path === '/api/admin/previews' && method === 'POST') {
     const user = await userFromRequest(env, req);
@@ -370,7 +484,10 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     const built = [];
     for (const v of rows) {
       try {
-        const out = await providers.synthesizeTagged(env, { voice: v, segments: [{ text: sentence, tag: null }], tone: null, kk });
+        const line = v.provider === 'azure'
+          ? (AZURE_PREVIEW_LINES[String(v.provider_voice_id || '').split('-').slice(0, 2).join('-')] || sentence)
+          : sentence;
+        const out = await providers.synthesizeTagged(env, { voice: v, segments: [{ text: line, tag: null }], tone: null, kk });
         const ext = out.contentType.includes('mpeg') ? 'mp3' : 'wav';
         const file = id('p') + '.' + ext;
         await prep(env, 'INSERT INTO audio_files(id,mime,data,created_at) VALUES(?,?,?,?)').run(file, out.contentType, providers.bytesToB64(out.bytes), now());
@@ -638,15 +755,35 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       }, 429);
     }
     const tone = body.toneId ? await prep(env, 'SELECT * FROM tones WHERE id = ?').get(body.toneId) : null;
-    const appliedTags = normalizeTags([
-      ...parsed.tags.map(t => ({ tagId: t.tagId, position: t.position })),
-      ...(Array.isArray(body.tags) ? body.tags : [])
-    ], clean.length);
-    const parts = segment(clean, appliedTags);
     const started = Date.now();
     const gid = id('g');
     try {
-      const out = await providers.synthesizeTagged(env, { voice, segments: parts, tone, kk });
+      /* long scripts run in stages: split on sentence boundaries, render each
+         piece on the same voice and settings, then join them into one file */
+      const rawChunks = splitSentences(String(body.text || '').trim(), SEGMENT_CHARS);
+      const outs = [];
+      const appliedTags = [];
+      for (let ci = 0; ci < rawChunks.length; ci++) {
+        const p = parseInline(rawChunks[ci]);
+        const chunkTags = normalizeTags([
+          ...p.tags.map(t => ({ tagId: t.tagId, position: t.position })),
+          ...(rawChunks.length === 1 && Array.isArray(body.tags) ? body.tags : [])
+        ], p.clean.length);
+        const parts = segment(p.clean, chunkTags);
+        if (!parts.length) continue;
+        const o = await providers.synthesizeTagged(env, { voice, segments: parts, tone, kk });
+        outs.push(o);
+        for (const t of chunkTags) appliedTags.push(t);
+      }
+      if (!outs.length) return json({ error: 'لا يوجد نص للتوليد' }, 400);
+      const bytes = providers.joinAudio(outs.map(o => o.bytes), outs[0].contentType);
+      if (!bytes) throw new Error('تعذر دمج أجزاء النص');
+      const out = {
+        bytes, contentType: outs[0].contentType, provider: outs[0].provider,
+        attempts: outs.flatMap(o => o.attempts || []),
+        segments: outs.reduce((n, o) => n + (o.segments || 1), 0),
+        chunks: outs.length
+      };
       const ext = out.contentType.includes('mpeg') ? 'mp3' : 'wav';
       const file = `${gid}.${ext}`;
       await prep(env, 'INSERT INTO audio_files(id,mime,data,created_at) VALUES(?,?,?,?)').run(file, out.contentType, providers.bytesToB64(out.bytes), now());
@@ -975,6 +1112,8 @@ export default {
         if (url.pathname.startsWith('/api/')) {
           try {
             const live = await getSetting(env, 'tts_url', '');
+            const az = await getSetting(env, 'azure_enabled', '0');
+            env = { ...env, AZURE_TTS_ENABLED: az };
             if (live) env = { ...env, SAWTI_TTS_URL: live };
           } catch { /* keep the configured secret */ }
         }

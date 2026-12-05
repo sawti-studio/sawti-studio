@@ -72,17 +72,24 @@ function pcmToWav(pcm, sampleRate = 24000, channels = 1, bits = 16) {
 
 /* Server-side keys, used only for the admin account as a fallback. Every other
    user brings their own key, which index.js decrypts and passes in as `kk`. */
+import { azureTts } from './azure.js';
+
 export function envKeys(env) {
   return {
     gemini: env.GEMINI_API_KEY || env.GOOGLE_API_KEY || '',
     elevenlabs: env.ELEVENLABS_API_KEY || '',
     minimax: env.MINIMAX_API_KEY || '',
-    voicetut: env.SAWTI_TTS_URL || ''
+    voicetut: env.SAWTI_TTS_URL || '',
+    azure: env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && String(env.AZURE_TTS_ENABLED) === '1' ? 'azure' : ''
   };
 }
 export function keys(env, kk) {
   if (!kk) return envKeys(env);
-  return { gemini: kk.gemini || '', elevenlabs: kk.elevenlabs || '', minimax: kk.minimax || '', voicetut: env.SAWTI_TTS_URL || '' };
+  return {
+    gemini: kk.gemini || '', elevenlabs: kk.elevenlabs || '', minimax: kk.minimax || '',
+    voicetut: env.SAWTI_TTS_URL || '',
+    azure: env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && String(env.AZURE_TTS_ENABLED) === '1' ? 'azure' : ''
+  };
 }
 export function readiness(env, kk) {
   const k = keys(env, kk);
@@ -91,7 +98,8 @@ export function readiness(env, kk) {
     gemini: { ready: !!k.gemini, label: 'Gemini TTS — أصوات مكتبة، بدون استنساخ' },
     elevenlabs: { ready: !!k.elevenlabs, label: 'ElevenLabs — استنساخ فوري + 32 لغة' },
     minimax: { ready: !!k.minimax, label: 'MiniMax — استنساخ سريع + عربية' },
-    voicetut: { ready: !!k.voicetut, label: 'محركنا الخاص (VoiceTut-TTS) — استنساخ صوتك' }
+    voicetut: { ready: !!k.voicetut, label: 'محركنا الخاص (VoiceTut-TTS) — استنساخ صوتك' },
+    azure: { ready: !!k.azure, label: 'Azure Speech — 16 لهجة عربية بأصوات بشرية' }
   };
 }
 
@@ -348,6 +356,7 @@ async function synthesize(env, { voice, text, tone, tag, kk }) {
   if (provider === 'gemini') return geminiTts(env, { voice, text, tone, tag, delivery, kk });
   if (provider === 'elevenlabs') return elevenTts(env, { voiceId: voice.provider_voice_id, text, tone, tag, delivery, kk });
   if (provider === 'minimax') return minimaxTts(env, { voiceId: voice.provider_voice_id, text, tone, tag, delivery, kk });
+  if (provider === 'azure') return azureTts(env, { text, voice, delivery });
   if (provider === 'voicetut') return ownTts(env, {
     text, refB64: voice.ref_b64, refText: voice.ref_text,
     language: voice.dialect === 'en' ? 'en' : 'ar',
@@ -373,7 +382,7 @@ export async function cloneVoice(env, { bytes, filename, name, engine, kk }) {
 export function engineOrder(env, kk) {
   const k = keys(env, kk);
   const def = String(env.DEFAULT_ENGINE || 'gemini').toLowerCase();
-  const rest = ['gemini', 'elevenlabs', 'minimax'].filter(e => e !== def);
+  const rest = ['gemini', 'elevenlabs', 'minimax', 'azure'].filter(e => e !== def);
   return [def, ...rest].filter(e => !!k[e]);
 }
 export function defaultEngine(env, kk) {
@@ -399,6 +408,10 @@ function voiceIdFor(env, voice, engine) {
     /* the self-hosted engine adapts to the stored reference clip, so any
        voice cloned on it is addressable as 'own' */
     if (voice.provider === 'voicetut') return own || 'own';
+    return '';
+  }
+  if (engine === 'azure') {
+    if (voice.provider === 'azure' && own) return own;
     return '';
   }
   if (engine === 'minimax') {
@@ -537,4 +550,13 @@ export async function synthesizeTagged(env, { voice, segments, tone, kk }) {
 
 export async function synthesizeChain(env, { voice, text, tone, kk }) {
   return synthesizeTagged(env, { voice, segments: [{ text, tag: null }], tone, kk });
+}
+
+/* join per-chunk renders into one file: wav is merged on its PCM data,
+   anything else is concatenated as-is */
+export function joinAudio(list, contentType) {
+  if (!list.length) return null;
+  if (list.length === 1) return list[0];
+  if (String(contentType).includes('wav')) return mergeWav(list);
+  return concatBytes(list);
 }
