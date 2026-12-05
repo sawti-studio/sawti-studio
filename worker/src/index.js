@@ -194,7 +194,10 @@ async function cloneEngine(env, kk) {
   const k = providers.keys(env, kk);
   const configured = await getSetting(env, 'clone_engine', 'auto');
   if (configured !== 'auto') return configured;
-  if (k.voicetut) return 'voicetut';
+  /* The self-hosted engine only becomes the clone path once it is switched on
+     explicitly (CLONE_ENGINE=voicetut), so a configured-but-silent URL never
+     takes the place of a working engine. */
+  if (k.voicetut && String(env.CLONE_ENGINE || '').toLowerCase() === 'voicetut') return 'voicetut';
   if (k.elevenlabs) return 'elevenlabs';
   if (k.minimax) return 'minimax';
   return 'demo';
