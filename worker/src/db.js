@@ -1,0 +1,121 @@
+/* Storage for the Cloudflare Worker build: Neon over HTTP, same schema as the Node app. */
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, pass_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user', daily_chars INTEGER NOT NULL DEFAULT 3000,
+    can_clone INTEGER NOT NULL DEFAULT 1, blocked INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS voices (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, name_ar TEXT NOT NULL, dialect TEXT NOT NULL DEFAULT 'msa',
+    gender TEXT NOT NULL DEFAULT 'male', style TEXT DEFAULT '', provider TEXT NOT NULL DEFAULT 'demo',
+    provider_voice_id TEXT NOT NULL, sample_url TEXT DEFAULT '', is_library INTEGER NOT NULL DEFAULT 1,
+    owner_id TEXT, status TEXT NOT NULL DEFAULT 'active', sort INTEGER NOT NULL DEFAULT 100,
+    fallback_provider TEXT DEFAULT '', fallback_voice_id TEXT DEFAULT '', created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS tones (
+    id TEXT PRIMARY KEY, name_ar TEXT NOT NULL, description TEXT DEFAULT '', stability REAL NOT NULL DEFAULT 0.5,
+    style REAL NOT NULL DEFAULT 0.4, speed REAL NOT NULL DEFAULT 1.0, pitch REAL NOT NULL DEFAULT 1.0,
+    created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS clones (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, voice_id TEXT NOT NULL, provider TEXT NOT NULL,
+    provider_voice_id TEXT NOT NULL, sample_path TEXT DEFAULT '', sample_seconds REAL DEFAULT 0,
+    consent_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS generations (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, voice_id TEXT, voice_name TEXT, text TEXT NOT NULL,
+    chars INTEGER NOT NULL, tone_id TEXT, provider TEXT NOT NULL, audio_file TEXT, status TEXT NOT NULL,
+    error TEXT, ms INTEGER DEFAULT 0, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS audio_files (
+    id TEXT PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`,
+  `CREATE INDEX IF NOT EXISTS idx_generations_user ON generations(user_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`
+];
+
+function dbUrl(env) {
+  return env.DATABASE_URL || '';
+}
+
+export async function q(env, query, params = []) {
+  const conn = dbUrl(env);
+  if (!conn) throw new Error('DATABASE_URL غير مضبوط');
+  const parsed = new URL(conn);
+  const origin = `https://${parsed.host}`;
+  const res = await fetch(`${origin}/sql`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'neon-connection-string': conn },
+    body: JSON.stringify({ query, params })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) throw new Error(data.message || data.error || `db error ${res.status}`);
+  return data;
+}
+
+/* Same calling style as the Node store: prepare(sql).get/all/run with ? placeholders. */
+export function prepare(env, sql) {
+  let i = 0;
+  const text = String(sql).replace(/\?/g, () => '$' + (++i));
+  return {
+    get: (...p) => q(env, text, p).then(r => r.rows[0]),
+    all: (...p) => q(env, text, p).then(r => r.rows),
+    run: (...p) => q(env, text, p).then(r => ({ changes: r.rowCount }))
+  };
+}
+
+export function id(prefix) {
+  const bytes = new Uint8Array(9);
+  crypto.getRandomValues(bytes);
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return prefix + '_' + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function now() { return new Date().toISOString(); }
+
+let readyPromise = null;
+export function ready(env) {
+  const key = dbUrl(env);
+  if (readyPromise && readyPromise.key === key) return readyPromise.promise;
+  const promise = (async () => {
+    for (const stmt of SCHEMA) await q(env, stmt, []);
+    await seed(env);
+  })().catch(err => { readyPromise = null; throw err; });
+  readyPromise = { key, promise };
+  return promise;
+}
+
+export async function getSetting(env, key, fallback = null) {
+  const row = await prepare(env, 'SELECT value FROM settings WHERE key = ?').get(key);
+  return row ? row.value : fallback;
+}
+export async function setSetting(env, key, value) {
+  await prepare(env, 'INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+    .run(key, String(value));
+}
+
+async function seed(env) {
+  const tones = await prepare(env, 'SELECT COUNT(*) c FROM tones').get();
+  if (!Number(tones.c)) {
+    const rows = [
+      ['راوي وثائقي', 'هادئ ورزين، مناسب للأفلام الوثائقية والسرد التاريخي', 0.62, 0.35, 0.95, 0.95],
+      ['إعلاني حماسي', 'سريع وحيوي، مناسب للإعلانات القصيرة', 0.4, 0.75, 1.1, 1.03],
+      ['بودكاست قريب', 'طبيعي ودافئ كأنك تتحدث لصديق', 0.55, 0.45, 1.0, 1.0],
+      ['درامي عاطفي', 'انفعال عالٍ وإيقاع متدرج للمشاهد الدرامية', 0.35, 0.85, 0.92, 0.97],
+      ['أخبار رسمي', 'محايد وواضح، نطق دقيق للأسماء والأرقام', 0.75, 0.2, 1.02, 1.0],
+      ['كارتوني مرح', 'خفيف ومرح للأطفال والمحتوى الترفيهي', 0.3, 0.8, 1.08, 1.12]
+    ];
+    for (const [n, d, st, sy, sp, pi] of rows) {
+      await prepare(env, 'INSERT INTO tones(id,name_ar,description,stability,style,speed,pitch,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(id('tone'), n, d, st, sy, sp, pi, now());
+    }
+  }
+  const voices = await prepare(env, 'SELECT COUNT(*) c FROM voices WHERE is_library = 1').get();
+  if (!Number(voices.c)) {
+    const list = (await import('./seed-voices.js')).default;
+    for (const v of list) {
+      await prepare(env, `INSERT INTO voices(id,name,name_ar,dialect,gender,style,provider,provider_voice_id,sample_url,is_library,status,sort,created_at)
+                  VALUES(?,?,?,?,?,?,?,?,?,1,'active',?,?)`)
+        .run(id('v'), v.name, v.name_ar, v.dialect, v.gender, v.style || '', v.provider || 'demo', v.provider_voice_id, v.sample_url || '', v.sort || 100, now());
+    }
+  }
+  if (!(await getSetting(env, 'engine'))) await setSetting(env, 'engine', env.ENGINE || 'demo');
+}

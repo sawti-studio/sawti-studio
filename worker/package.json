@@ -1,0 +1,5 @@
+{
+  "name": "sawti-worker",
+  "private": true,
+  "type": "module"
+}

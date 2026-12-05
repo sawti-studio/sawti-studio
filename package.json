@@ -1,0 +1,24 @@
+{
+  "name": "sawti-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sawti Studio - Arabic voice cloning and voiceover platform",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^4.22.3",
+    "multer": "^1.4.5-lts.1",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "pg-mem": "^3.0.14",
+    "puppeteer-core": "^23.11.1"
+  }
+}

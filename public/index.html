@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>صوتي ستوديو — منصة التعليق الصوتي واستنساخ الأصوات</title>
+<meta name="theme-color" content="#070b12" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1220'/%3E%3Cpath d='M20 40V24M28 46V18M36 42V22M44 38V26' stroke='%2322d3ee' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+<div id="app" class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><span></span><span></span><span></span><span></span></div>
+      <div>
+        <strong>صوتي <em>Studio</em></strong>
+        <small>تعليق صوتي واستنساخ أصوات</small>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#/studio" data-route="studio"><i>◉</i> الاستوديو</a>
+      <a href="#/library" data-route="library"><i>◍</i> مكتبة الأصوات</a>
+      <a href="#/voice" data-route="voice"><i>◎</i> صوتي المستنسخ</a>
+      <a href="#/history" data-route="history"><i>≡</i> سجلي</a>
+      <a href="#/admin" data-route="admin" id="nav-admin" hidden><i>⚙</i> لوحة التحكم</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="quota" id="quota-box" hidden>
+        <div class="quota-row"><span>حصتك اليومية</span><b id="quota-text">—</b></div>
+        <div class="bar"><span id="quota-bar"></span></div>
+      </div>
+      <div class="user-box" id="user-box"></div>
+    </div>
+  </aside>
+  <main class="main" id="main"></main>
+</div>
+
+<div class="modal-backdrop" id="auth-modal" hidden>
+  <div class="modal">
+    <button class="modal-x" data-close>×</button>
+    <h2 id="auth-title">تسجيل الدخول</h2>
+    <p class="muted" id="auth-sub">ادخل إلى استوديوك الصوتي</p>
+    <form id="auth-form" autocomplete="on">
+      <label class="field" id="name-field" hidden>
+        <span>الاسم</span>
+        <input name="name" type="text" placeholder="اسمك" />
+      </label>
+      <label class="field">
+        <span>البريد الإلكتروني</span>
+        <input name="email" type="email" required placeholder="you@example.com" dir="ltr" />
+      </label>
+      <label class="field">
+        <span>كلمة المرور</span>
+        <input name="password" type="password" required minlength="8" placeholder="8 أحرف على الأقل" dir="ltr" />
+      </label>
+      <div class="auth-error" id="auth-error" hidden></div>
+      <button class="btn primary wide" id="auth-submit" type="submit">دخول</button>
+    </form>
+    <p class="switch-line">ما عندك حساب؟ <button class="link" id="auth-switch" type="button">أنشئ حساباً</button></p>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toasts"></div>
+<script src="/app.js"></script>
+</body>
+</html>
