@@ -168,10 +168,6 @@ async function boot() {
   }
   renderChrome();
   route();
-  if (state.me?.user && state.me.hasKeys === false && !sessionStorage.getItem('sawti_key_gate_done')) {
-    sessionStorage.setItem('sawti_key_gate_done', '1');
-    openKeyGate();
-  }
 }
 
 function fmtNum(n) { return Number(n || 0).toLocaleString('en-US'); }
@@ -337,20 +333,6 @@ function viewStudio() {
         <h1>الاستوديو</h1>
       </div>
     </section>
-    ${state.me?.hasKeys === false ? `<div class="card key-banner">
-      <div>
-        <b>${isEn() ? 'Add your engine key once to start generating' : 'أضف مفتاح المحرك مرة واحدة لتبدأ التوليد'}</b>
-        <p class="hint" style="margin:4px 0 6px">${isEn()
-          ? 'Generation runs on your own key, not ours. Gemini has a free tier and covers every voice in the library. Get a key from Google AI Studio (aistudio.google.com/app/apikey), paste it here once: it is encrypted on the server, never shown again, and only ever used to call the provider you chose.'
-          : 'التوليد يعمل بمفتاحك أنت، لا بمفتاحنا. Gemini له حد مجاني ويغطي كل أصوات المكتبة. هات المفتاح من Google AI Studio (aistudio.google.com/app/apikey) والصقه هنا مرة واحدة: يُحفظ مشفّراً على الخادم، ولا يظهر مرة أخرى، ولا يُستخدم إلا لاستدعاء المزوّد الذي اخترته.'}</p>
-        <div class="row">
-          <input id="onb-key" type="password" dir="ltr" placeholder="AIza…" autocomplete="off" style="flex:1;min-width:220px">
-          <button class="btn primary" id="onb-save">${isEn() ? 'Save key' : 'احفظ المفتاح'}</button>
-          <a class="btn ghost" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">${isEn() ? 'Get a key' : 'هات مفتاح'}</a>
-        </div>
-        <p class="hint" id="onb-msg" style="margin:6px 0 0"></p>
-      </div>
-    </div>` : ''}
 
     <div class="ws">
       <aside class="card ws-side">
@@ -913,7 +895,7 @@ function voiceCards() {
       ${v.hasPreview || v.mine ? `<span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>` : ''}
       <div class="vname">${esc(vname(v))}</div>
       <div class="vstyle">${esc(vstyle(v))}</div>
-      <span class="vtag ${v.mine ? 'clone' : v.dialect ? '' : 'demo'}">${v.mine ? 'Developer' : v.dialect ? gLabel(v) + ' · ' + dialectName(v.dialect) : 'Demo'}</span>
+      <span class="vtag ${v.mine ? 'clone' : ''}">${v.mine ? 'Developer' : v.dialect ? gLabel(v) + ' · ' + dialectName(v.dialect) : ''}</span>
     </button>`).join('');
 }
 
@@ -1051,7 +1033,7 @@ function viewLibrary() {
           ${v.hasPreview || v.mine ? `<span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>` : ''}
           <div class="vname">${esc(vname(v))}</div>
           <div class="vstyle">${esc(vstyle(v))}</div>
-          <span class="vtag ${v.mine ? 'clone' : v.dialect ? '' : 'demo'}">${v.mine ? 'Developer' : v.dialect ? dialectName(v.dialect) : 'Demo'}</span>
+          <span class="vtag ${v.mine ? 'clone' : ''}">${v.mine ? 'Developer' : v.dialect ? dialectName(v.dialect) : ''}</span>
         </button>`).join('') || `<div class="empty" style="grid-column:1/-1">لا نتائج</div>`}</div>
     </div>`;
   $('#lib-dialects').onclick = e => { const b = e.target.closest('[data-dialect]'); if (b) { state.dialect = b.dataset.dialect; viewLibrary(); } };

@@ -442,6 +442,10 @@ function voiceIdFor(env, voice, engine) {
    key never silently turns into a tone, and a failure with keys returns an error. */
 export function enginePlan(env, voice, kk) {
   const k = keys(env, kk);
+  /* A public library voice on our own engine runs for every signed-in user:
+     the synthesis happens on the platform, not with that user's key. Private
+     voices and provider voices still need the account's own key. */
+  if (voice.is_library && voice.provider === 'voicetut' && env.SAWTI_TTS_URL) k.voicetut = env.SAWTI_TTS_URL;
   const plan = [];
   if (voice.provider && voice.provider !== 'demo' && k[voice.provider] && voiceIdFor(env, voice, voice.provider)) plan.push(voice.provider);
   for (const e of engineOrder(env, kk)) {

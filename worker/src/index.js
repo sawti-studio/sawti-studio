@@ -940,7 +940,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
         return json({ error: 'المفتاح مرفوض من المحرك. حدّثه من الإعدادات.', code: 'provider_auth', provider: e.provider, detail: e.detail || '' }, 402);
       }
       if (e.code === 'voice_engine') {
-        return json({ error: 'هذا الصوت لا يعمل بالمفاتيح المضافة. أضف مفتاح Gemini أو اختر صوتك المستنسخ.', code: 'voice_engine' }, 409);
+        return json({ error: 'الصوت ده محتاج مفتاح من الإعدادات قبل ما يشتغل.', code: 'voice_engine' }, 409);
       }
       return json({ error: e.message }, 502);
     }
