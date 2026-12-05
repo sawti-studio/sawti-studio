@@ -22,7 +22,7 @@ const main = $('#main');
 const DIALECTS = [
   ['all', 'كل اللهجات'], ['eg', 'مصرية'], ['sa', 'سعودية'], ['ae', 'إماراتية'], ['kw', 'كويتية'],
   ['qa', 'قطرية'], ['bh', 'بحرينية'], ['om', 'عمانية'], ['jo', 'أردنية'], ['lb', 'لبنانية'],
-  ['sy', 'سورية'], ['ps', 'فلسطينية'], ['iq', 'عراقية'], ['ye', 'يمنية'], ['sd', 'سودانية'],
+  ['sy', 'سورية'], ['sham', 'شامية'], ['ps', 'فلسطينية'], ['iq', 'عراقية'], ['ye', 'يمنية'], ['sd', 'سودانية'],
   ['ly', 'ليبية'], ['tn', 'تونسية'], ['dz', 'جزائرية'], ['ma', 'مغربية'], ['msa', 'فصحى'], ['en', 'إنجليزي']
 ];
 const GENDERS = [['all', 'الكل'], ['male', 'رجالي'], ['female', 'نسائي'], ['child', 'أطفال']];
@@ -1081,6 +1081,7 @@ function keyCard(k) {
 }
 
 async function viewSettings() {
+  if (!state.me || !state.me.user) { try { state.me = await api('/api/me'); renderChrome(); } catch {} }
   const data = await api('/api/me/keys');
   main.innerHTML = `
     <section class="page-head">
@@ -1093,10 +1094,10 @@ async function viewSettings() {
     </section>
     <div class="card acct-card">
       <div class="acct-line">
-        <div class="avatar">${esc((state.me?.name || "?").trim().charAt(0))}</div>
+        <div class="avatar">${esc((state.me?.user?.name || '?').trim().charAt(0))}</div>
         <div>
-          <b>${esc(state.me?.name || '')}</b>
-          <div class="hint">${esc(state.me?.email || '')} · ${state.me?.role === 'admin' ? (isEn() ? 'Owner account' : 'حساب المالك') : (isEn() ? 'Standard account' : 'حساب عادي')}</div>
+          <b>${esc(state.me?.user?.name || '')}</b>
+          <div class="hint">${esc(state.me?.user?.email || '')} · ${state.me?.user?.role === 'admin' ? (isEn() ? 'Owner account' : 'حساب المالك') : (isEn() ? 'Standard account' : 'حساب عادي')}</div>
         </div>
       </div>
       <p class="hint">${isEn() ? 'The script enhancer uses your Gemini key below. Without it the enhancer stays off and generation works as usual.' : 'ميزة «تحسين» النص تستخدم مفتاح Gemini الموجود تحت. من غير المفتاح تفضل الميزة مقفولة والتوليد شغال عادي.'}</p>
