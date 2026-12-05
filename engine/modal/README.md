@@ -54,3 +54,23 @@ T4 is $0.59 per GPU-hour, billed per second while a container is up.
 
 These are estimates from the published rate and the timings measured on Colab's
 T4; the first real numbers come from Modal's own usage view after the first day.
+
+
+## Deployment findings (Dec 5, 2026)
+
+- **GPU needs a payment method.** `modal deploy` on `gpu="T4"` fails with
+  `Error: Please add a payment method to use T4 GPU functions.` A Starter
+  workspace with free credits is not enough.
+- **CPU is not a workaround.** `SAWTI_GPU=cpu` deploys and serves `/health`,
+  but the model needs CUDA: `VoiceTutTTS.from_pretrained` reaches
+  `torch.cuda._lazy_init()` and dies with
+  `Found no NVIDIA driver on your system`.
+- **Do not pin torch.** The Colab notebook pins torch 2.4.1+cu121; in a fresh
+  image that makes pip resolve `transformers` 5.x, which then disables PyTorch
+  ("PyTorch >= 2.6 is required but found 2.4.1+cu121") and omnivoice fails on
+  `cannot import name 'HiggsAudioV2TokenizerModel'`. Letting pip resolve torch
+  from the model's own requirements is the working arrangement.
+- **The transformers patch must run at container start.** `voicetut_tts` needs
+  `import torch.nn as nn` inside `transformers/distributed/pipeline_parallel.py`.
+  `run_commands` at build time found no file to patch; `_patch_transformers()`
+  inside `_load()` is the reliable place.

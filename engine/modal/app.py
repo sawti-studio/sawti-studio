@@ -38,13 +38,13 @@ app = modal.App("vela-tts")
 image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("ffmpeg", "git", "libsndfile1")
-    .pip_install(
-        "torch==2.4.1",
-        "torchaudio==2.4.1",
-        index_url="https://download.pytorch.org/whl/cu121",
-    )
     .pip_install("fastapi[standard]", "numpy", "soundfile", "huggingface_hub")
     .pip_install("git+https://github.com/k2-fsa/OmniVoice.git")
+    .pip_install(
+        "voicetut-tts @ git+https://github.com/MohammedAly22/VoiceTuT-TTS.git@44cba00cd3ddb04b5213353e19e960045e332da7"
+    )
+    .add_local_file("engine/modal/patch_tf.py", "/root/patch_tf.py", copy=True)
+    .run_commands("python /root/patch_tf.py")
     .env(
         {
             "HF_HOME": CACHE + "/hf",
@@ -56,9 +56,31 @@ image = (
 
 weights = modal.Volume.from_name("vela-tts-weights", create_if_missing=True)
 
+# SAWTI_GPU=cpu deploys the same app on a CPU container (allowed before a card is
+# on the account); the default T4 needs a payment method on file.
+_GPU = os.environ.get("SAWTI_GPU", "T4")
+GPU = None if _GPU.lower() == "cpu" else _GPU
+
 # one warm container per GPU; a single generation takes a few seconds, so a
 # couple of concurrent requests share the model behind a lock
 _T = None
+
+
+def _patch_transformers():
+    """VoiceTut-TTS needs `import torch.nn as nn` inside transformers'
+    pipeline_parallel module; do it at runtime so image layer order cannot
+    leave it unpatched."""
+    import glob as _glob, os
+
+    _hits = _glob.glob("/usr/local/lib/python3*/site-packages/transformers/distributed/pipeline_parallel.py") + _glob.glob(
+        "/usr/local/lib/python3*/dist-packages/transformers/distributed/pipeline_parallel.py"
+    )
+    print("patch candidates:", _hits, flush=True)
+    for p in _hits:
+        t = open(p).read()
+        if "import torch.nn as nn" not in t:
+            open(p, "w").write("import torch.nn as nn\n" + t)
+            print("patched", p, flush=True)
 
 
 def _load():
@@ -66,10 +88,16 @@ def _load():
     global _T
     if _T is not None:
         return _T
+    _patch_transformers()
     from voicetut_tts import VoiceTutTTS
 
     t0 = time.time()
-    _T = VoiceTutTTS.from_pretrained(MODEL_ID, device="cuda", dtype="float32", cache_dir=CACHE)
+    _T = VoiceTutTTS.from_pretrained(
+        MODEL_ID,
+        device="cuda" if GPU else "cpu",
+        dtype="float32" if GPU else "float32",
+        cache_dir=CACHE,
+    )
     print(f"model loaded in {round(time.time() - t0, 1)}s", flush=True)
     return _T
 
@@ -79,8 +107,8 @@ def _load():
 #   modal secret create vela-tts-key SAWTI_KEY=<the same key the Worker holds>
 @app.function(
     image=image,
-    gpu="T4",
-    # secrets=[modal.Secret.from_name("vela-tts-key")],
+    gpu=GPU,
+    secrets=[modal.Secret.from_name("vela-tts-key")],
     volumes={CACHE: weights},
     timeout=600,
     scaledown_window=300,   # keep a warm container for 5 idle minutes, then stop billing
@@ -164,7 +192,7 @@ def engine():
     return web
 
 
-@app.function(image=image, volumes={CACHE: weights}, timeout=3600, gpu="T4")
+@app.function(image=image, volumes={CACHE: weights}, timeout=3600, gpu=GPU)
 def prefetch():
     """Run once (`modal run engine/modal/app.py::prefetch`) to pull the weights
     into the volume, so the first real request is a warm start, not a download."""
