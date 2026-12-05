@@ -207,6 +207,12 @@ async function cloneEngine(env, kk) {
 }
 
 /* The account's own keys; the server keys are a fallback for the admin only. */
+async function previewsLeft(env) {
+  const r = await prep(env, `SELECT COUNT(*) c FROM voices v LEFT JOIN voice_previews p ON p.voice_id = v.id
+    WHERE v.status = 'active' AND v.is_library = 1 AND p.voice_id IS NULL`).get();
+  return Number(r.c) || 0;
+}
+
 async function withAzure(env) {
   if (env.AZURE_TTS_ENABLED !== undefined) return env;
   return { ...env, AZURE_TTS_ENABLED: await getSetting(env, 'azure_enabled', '0') };
@@ -478,9 +484,32 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     const body = await req.json().catch(() => ({}));
     const n = Math.max(1, Math.min(3, Number(body.limit) || 2));
     const kk = await keyringFor(env, user);
-    const pending = await prep(env, `SELECT v.* FROM voices v LEFT JOIN voice_previews p ON p.voice_id = v.id
-      WHERE v.status = 'active' AND v.is_library = 1 AND p.voice_id IS NULL ORDER BY v.sort ASC, v.name_ar ASC LIMIT ?`).all(n);
+    /* Priority: one voice from every dialect first (Egyptian leading that round),
+       then the Egyptian set, then the rest, so every dialect is represented in
+       the first fourteen samples and the busiest cards play soonest.
+       Generation wins over previews: leave the day's remaining Gemini requests
+       for the owner instead of spending them here. */
+    const uu = await usageToday(env, user);
+    const builtToday = await prep(env, 'SELECT COUNT(*) c FROM voice_previews WHERE created_at >= ?').get(uu.start);
+    const gemUsed = uu.gem + (Number(builtToday.c) || 0);
+    if (gemUsed >= 7) {
+      return json({
+        error: 'سيبت طلبات Gemini الباقية النهارده للتوليد. المعاينات تكمل بكرة بعد التجديد.',
+        code: 'quota_reserved', gem: gemUsed, remaining: await previewsLeft(env)
+      }, 409);
+    }
+    const pending = await prep(env, `WITH ranked AS (
+        SELECT v.*, ROW_NUMBER() OVER (PARTITION BY v.dialect ORDER BY v.sort ASC, v.name_ar ASC) AS rn
+        FROM voices v LEFT JOIN voice_previews p ON p.voice_id = v.id
+        WHERE v.status = 'active' AND v.is_library = 1 AND p.voice_id IS NULL
+      )
+      SELECT * FROM ranked
+      ORDER BY rn ASC, CASE WHEN dialect = 'eg' THEN 0 ELSE 1 END ASC, dialect ASC
+      LIMIT ?`).all(n);
     const rows = pending.results || pending || [];
+    if (body.dry) {
+      return json({ next: rows.map(v => ({ id: v.id, name: v.name_ar, dialect: v.dialect, rn: Number(v.rn) })), remaining: await previewsLeft(env) });
+    }
     const sentence = 'أهلاً بيك، ده صوتي في ڤيلا فويس ستوديو.';
     const built = [];
     for (const v of rows) {
