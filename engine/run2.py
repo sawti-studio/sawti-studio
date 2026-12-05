@@ -24,7 +24,10 @@ async def speak(req: Request):
             ref = f.name + ".wav"
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f.name, "-ac", "1", "-ar", "24000", ref], check=True)
         if T is None:
-            T = VoiceTutTTS.from_pretrained("mohammedaly22/VoiceTut-TTS", device="cuda", dtype="float16")
+            import torch
+            dev = "cuda" if torch.cuda.is_available() else "cpu"
+            T = VoiceTutTTS.from_pretrained("mohammedaly22/VoiceTut-TTS", device=dev,
+                                            dtype="float16" if dev == "cuda" else "float32")
         w = T.synthesize(d["text"], ref_audio=ref, ref_text=d.get("ref_text") or None,
                          language=d.get("language", "ar"), num_step=int(d.get("num_step", 32)))
         pcm = (np.clip(w, -1, 1) * 32767).astype("int16").tobytes()
