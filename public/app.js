@@ -401,7 +401,10 @@ function viewStudio() {
         </div>
         <div class="tag-panel" id="tag-panel" hidden>
           <div class="chips" id="tag-library">
-            ${state.tagLibrary.map(t => `<button type="button" class="chip tag-add" data-tag="${t.id}" title="${esc(t.hint)}">${esc(tname(t))}</button>`).join('')}
+            ${state.tagLibrary.map(t => {
+              const live = tagLive(t);
+              return `<button type="button" class="chip tag-add${live ? '' : ' soon'}" data-tag="${t.id}" title="${esc(t.hint)}"${live ? '' : ' disabled aria-disabled="true"'}>${esc(tname(t))}${live ? '' : '<small>Coming Soon</small>'}</button>`;
+            }).join('')}
           </div>
           <div class="tag-applied" id="tag-applied">${appliedTagsHtml()}</div>
           <div id="tag-proposals"></div>
@@ -410,20 +413,19 @@ function viewStudio() {
         <textarea class="editor" id="editor" maxlength="20000" placeholder="اكتب هنا النص الذي تريد سماعه بصوت ${esc(v ? v.nameAr : 'مختار')}..."></textarea>
         <div id="gen-note"></div>
 
-        <div id="enhance-panel">${enhancePanelHtml()}</div>
-        <div class="editor-foot">
+        <div class="enh-actions">
+          <button class="btn ghost" id="enhance" type="button">✨ ضبط النص</button>
+          <button class="btn ghost" id="clear-text" type="button">مسح</button>
+        </div>
+
+        <label class="enh-label" for="enhanced">النص المحسن</label>
+        <textarea class="editor enhanced" id="enhanced" maxlength="20000" placeholder=""></textarea>
+
+        <div class="gen-row">
+          <button class="btn primary" id="generate" type="button">توليد الصوت</button>
           <span class="mono seg-note" id="seg-note"></span>
-          <div class="row">
-            <button class="btn ghost" id="enhance" type="button">✨ ضبط النص</button>
-            <button class="btn ghost" id="clear-text" type="button">مسح</button>
-            <button class="btn primary" id="generate" type="button">توليد الصوت</button>
-          </div>
         </div>
         <div id="result" class="result-slot"></div>
-        <details class="ws-history">
-          <summary>آخر ما أنتجته</summary>
-          <div id="studio-history">${historyList(state.history.slice(0, 5), true)}</div>
-        </details>
       </section>
     </div>`;
 
@@ -482,7 +484,11 @@ function viewStudio() {
   };
   $('#auto-tags').onclick = autoTags;
   if (state.autoNote) renderAutoNote();
-  $('#clear-text').onclick = () => { ed.value = ''; state.draftText = ''; updateCounters(); renderAppliedTags(); };
+  $('#clear-text').onclick = () => {
+    ed.value = ''; state.draftText = ''; state.enhanced = null;
+    const eb = $('#enhanced'); if (eb) eb.value = '';
+    updateCounters(); renderAppliedTags();
+  };
   const enhBtn = $('#enhance');
   if (enhBtn) enhBtn.onclick = async () => {
     const text = ed.value.trim();
@@ -491,7 +497,6 @@ function viewStudio() {
     enhBtn.disabled = true;
     const label = enhBtn.textContent;
     enhBtn.textContent = isEn() ? 'Enhancing voice…' : 'جارٍ ضبط النص…';
-    panel.innerHTML = enhancePanelHtml();
     try {
       const r = await api('/api/enhance', { method: 'POST', body: JSON.stringify({
         text,
@@ -500,9 +505,9 @@ function viewStudio() {
       }) });
       const improved = (r.text || '').trim();
       if (!improved) throw new Error(isEn() ? 'No result' : 'مفيش نتيجة');
-      state.enhanced = { text: improved, original: text, active: false };
-      panel.innerHTML = enhancePanelHtml();
-      bindEnhancePanel();
+      state.enhanced = { text: improved, original: text, active: true };
+      const box = $('#enhanced');
+      if (box) box.value = improved;
     } catch (e) {
       toast(e.message || (isEn() ? 'Could not enhance the voice' : 'تعذر ضبط النص'), 'err');
     } finally {
@@ -554,6 +559,15 @@ const TAG_MARKER = /\[([^\[\]]{1,24})\]/g;
 function tagByName(label) {
   const t = String(label || '').trim();
   return state.tagLibrary.find(x => x.nameAr === t || x.name === t) || state.tagLibrary.find(x => x.id.toLowerCase() === t.toLowerCase()) || null;
+}
+
+/* a tag is offered only where an engine we really talk to honours it */
+const ENGINE_OF_PROVIDER = { voicetut: 'own', demo: 'own', elevenlabs: 'elevenlabs', gemini: 'gemini' };
+
+function tagLive(t) {
+  const v = state.voices.find(x => x.id === state.selectedVoice);
+  const engine = ENGINE_OF_PROVIDER[(v && v.provider) || 'demo'];
+  return !!(engine && (t.engines || []).includes(engine));
 }
 
 function editorTagTokens(text) {
@@ -899,7 +913,9 @@ function updateCounters() {
 }
 
 async function generate() {
-  const text = $('#editor').value.trim();
+  /* the enhanced box, when it holds text, is exactly what gets spoken */
+  const enhancedBox = $('#enhanced');
+  const text = ((enhancedBox && enhancedBox.value.trim()) || $('#editor').value).trim();
   if (text.length < 2) return toast('اكتب نصاً أولاً', 'err');
   if (!state.selectedVoice) return toast('اختر صوتاً', 'err');
   const btn = $('#generate');
@@ -1072,7 +1088,7 @@ function viewClone() {
     </section>
     <div class="seg clone-tabs" id="clone-tabs" style="margin-bottom:14px">
       <button type="button" data-ctab="free" class="on">استنساخ مجاني</button>
-      <button type="button" data-ctab="pro">استنساخ احترافي</button>
+      <button type="button" data-ctab="pro" class="soon-tab" disabled aria-disabled="true">استنساخ احترافي<small>Coming Soon</small></button>
     </div>
     <div class="card" id="new-sample" data-cpane="free">
       ${clone ? `<div class="notice info" style="margin-bottom:14px">
@@ -1160,9 +1176,10 @@ function viewClone() {
     <div class="card" id="clone-pro" data-cpane="pro" hidden>
       <h2 style="margin:0 0 8px">استنساخ احترافي</h2>
       <p class="hint" style="margin:0 0 14px">ابعت تسجيل صوتك على واتساب، ونجهّز لك استنساخ بجودة أعلى يدوياً — من غير رفع ملفات ولا تسجيل من الموقع.</p>
-      <a class="btn primary wa-clone" href="https://wa.me/message/TCN2P42M7IMHN1" target="_blank" rel="noopener">
+      <button class="btn primary wa-clone" type="button" disabled aria-disabled="true">
         ابعت تسجيلك على واتساب
-      </a>
+      </button>
+      <p class="hint soon-note">Coming Soon — بيفتح أول ما محرك الاستنساخ الاحترافي يتوصل.</p>
       <p class="hint" style="margin:12px 0 0">التسجيل من ٣٠ ثانية لدقيقتين، في مكان هادي، بصوتك الطبيعي.</p>
     </div>`;
 

@@ -378,6 +378,23 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
 }
 .tag-panel[hidden]{display:none}
 .btn.sm{padding:6px 12px;font-size:.8rem}
+/* the writing box, the two buttons between the boxes, the enhanced box, then generate */
+.enh-actions{display:flex;align-items:center;gap:10px;margin:14px 0 10px}
+.enh-label{display:block;font-size:.8rem;color:var(--ivory-dim);margin:0 0 6px}
+.editor.enhanced{min-height:150px}
+.gen-row{display:flex;align-items:center;gap:12px;margin-top:14px}
+.tab-soon,.soon-tab{opacity:.62;cursor:not-allowed}
+.soon-tab small{display:block;font-size:.6rem;color:#b9aecb;letter-spacing:.04em}
+.soon-note{color:#b9aecb}
+/* a tag this engine cannot honour: still readable, clearly not clickable */
+.chip.soon{
+  opacity:.62;cursor:not-allowed;border-style:dashed;color:#cfc8d8;
+  background:rgba(255,255,255,.02);
+}
+.chip.soon small{
+  display:block;margin-top:2px;font-size:.6rem;letter-spacing:.04em;
+  text-transform:none;color:#b9aecb;
+}
 .tagbar{display:flex;flex-direction:column;gap:8px}
 .tagbar-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.8rem;color:var(--ivory-dim)}
 .tag-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
