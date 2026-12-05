@@ -604,3 +604,41 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
 .acct-card{margin-bottom:20px}
 .acct-line{display:flex;align-items:center;gap:14px;margin-bottom:10px}
 .acct-line .avatar{width:46px;height:46px;font-size:1.1rem}
+
+/* ---------- result player + always-present enhance block ---------- */
+.res-player{display:flex;align-items:center;gap:10px;margin:10px 0}
+.res-player audio{flex:1;min-width:0}
+.res-dur{font-size:.8rem;color:var(--ivory-faint);white-space:nowrap;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:4px 8px}
+.result-head .dl{white-space:nowrap}
+.enhance-empty{border-style:dashed;border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.02)}
+.enhance-empty .enhance-head{margin-bottom:6px}
+@media (max-width:520px){
+  .res-player{flex-wrap:wrap}
+  .res-player audio{width:100%}
+}
+
+/* ---------- player controls: download icon + overflow menu ---------- */
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:var(--ivory);cursor:pointer;
+  text-decoration:none;font-size:1.05rem;line-height:1;flex:0 0 auto}
+.icon-btn:hover{background:rgba(255,255,255,.09);border-color:rgba(212,168,83,.45)}
+.menu-wrap{position:relative;flex:0 0 auto}
+.menu{position:absolute;inset-inline-end:0;top:calc(100% + 6px);min-width:170px;z-index:20;
+  background:#141a2e;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;
+  box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.menu a{display:block;padding:10px 12px;border-radius:8px;color:var(--ivory);text-decoration:none;font-size:.9rem}
+.menu a:hover{background:rgba(124,58,237,.18)}
+
+/* ---------- clone screen: two sample paths ---------- */
+.sample-paths{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}
+.path-card{border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:14px;background:rgba(255,255,255,.02)}
+.path-card>b{display:block;margin-bottom:6px;font-size:.95rem}
+.path-card .hint{margin:0 0 10px}
+.rec-timer{font-size:.95rem;color:var(--gold);border:1px solid rgba(212,168,83,.3);border-radius:8px;padding:4px 8px}
+.clone-card h2{font-size:1.05rem}
+@media (max-width:640px){
+  .sample-paths{grid-template-columns:1fr}
+}
+@media (max-width:520px){
+  .nav a{font-size:.78rem;padding:7px 8px}
+}

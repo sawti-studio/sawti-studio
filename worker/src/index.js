@@ -403,20 +403,36 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       '', 'النص:', text
     ].filter(Boolean).join('\n');
     const models = [env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash', 'gemini-2.5-flash'];
-    let improved = '', lastErr = '';
+    let improved = '', lastErr = '', truncated = false;
+    /* a rewrite that comes back much shorter than the script, or that the model
+       stopped mid-way, is not a rewrite: retry on the fallback model instead of
+       handing the user half a script */
+    const shortEnough = (out) => [...out].length >= Math.max(20, Math.floor(n * 0.55));
     for (const model of models) {
       try {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } })
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.7, maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 0 } }
+          })
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { lastErr = (d.error && d.error.message) || ('HTTP ' + r.status); continue; }
-        improved = ((d.candidates || [])[0]?.content?.parts || []).map(x => x.text || '').join('').trim();
-        if (improved) break;
+        const cand = (d.candidates || [])[0] || {};
+        const out = ((cand.content && cand.content.parts) || []).map(x => x.text || '').join('').trim();
+        if (!out) { lastErr = 'رد فارغ'; continue; }
+        if (cand.finishReason === 'MAX_TOKENS' || !shortEnough(out)) {
+          truncated = true; lastErr = 'النسخة رجعت ناقصة'; continue;
+        }
+        improved = out; truncated = false;
+        break;
       } catch (e) { lastErr = String(e.message || e); }
     }
-    if (!improved) return json({ error: 'التحسين مش شغال دلوقتي: ' + lastErr.slice(0, 160), code: 'enhance_failed' }, 502);
+    if (!improved) {
+      if (truncated) return json({ error: 'المحرّك رجّع نسخة ناقصة. جرّب تاني، أو قسّم النص لأجزاء أقصر.', code: 'enhance_truncated' }, 502);
+      return json({ error: 'التحسين مش شغال دلوقتي: ' + lastErr.slice(0, 160), code: 'enhance_failed' }, 502);
+    }
     return json({ text: improved, original: text });
   }
 
@@ -540,7 +556,10 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       user: publicUser(user),
       used: uq.chars,
       quota: quotaFor(user, uq),
-      clone: clone ? { id: clone.id, name: clone.name_ar || clone.name, provider: clone.provider, createdAt: clone.created_at, sampleUrl: clone.sample_path ? `/audio/${clone.sample_path}` : null } : null,
+      clone: clone ? { id: clone.id, name: clone.name_ar || clone.name, provider: clone.provider, createdAt: clone.created_at,
+        sampleUrl: clone.sample_path
+          ? (String(clone.sample_path).startsWith('/audio/') ? String(clone.sample_path) : '/audio/' + String(clone.sample_path))
+          : null } : null,
       engine: providers.readiness(env, kk),
       keys: await keysmod.listKeys(env, user.id),
       hasKeys: !!(kk.gemini || kk.elevenlabs || kk.minimax),
@@ -787,12 +806,13 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     const tone = body.toneId ? await prep(env, 'SELECT * FROM tones WHERE id = ?').get(body.toneId) : null;
     const started = Date.now();
     const gid = id('g');
+    /* declared outside the try so the error path can still record what was applied */
+    const appliedTags = [];
     try {
       /* long scripts run in stages: split on sentence boundaries, render each
          piece on the same voice and settings, then join them into one file */
       const rawChunks = splitSentences(String(body.text || '').trim(), SEGMENT_CHARS);
       const outs = [];
-      const appliedTags = [];
       for (let ci = 0; ci < rawChunks.length; ci++) {
         const p = parseInline(rawChunks[ci]);
         const chunkTags = normalizeTags([
@@ -825,7 +845,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       return json({
         id: gid, url: `/audio/${file}`, chars: [...clean].length, provider: out.provider, ms,
         tags: appliedTags.map(t => ({ ...t, nameAr: TAG_BY_ID[t.tagId].nameAr })),
-        segments: parts.length,
+        segments: out.segments,
         failover: out.attempts && out.attempts.length ? out.attempts : undefined,
         remaining: user.role === 'admin' ? null : Math.max(0, QUOTA_CHARS - (u.chars || 0) - [...clean].length)
       });
@@ -877,12 +897,12 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       const file = form.get('sample');
       if (!file || typeof file === 'string') return json({ error: 'ارفع ملفاً صوتياً (wav أو mp3)' }, 400);
       if (file.size > 20 * 1024 * 1024) return json({ error: 'الملف أكبر من 20 ميجابايت' }, 413);
-      const engine = await cloneEngine(env, await keyringFor(env, user));
-      if (engine === 'demo') return json({ error: 'الاستنساخ يحتاج مفتاح ElevenLabs أو MiniMax. أضفه من لوحة التحكم أولاً.' }, 400);
       const bytes = new Uint8Array(await file.arrayBuffer());
       const seconds = audioDuration(bytes);
       if (seconds === null) return json({ error: 'الملف ليس صوتاً صالحاً. ارفع WAV أو MP3.' }, 400);
-      if (seconds < 10 || seconds > 300) return json({ error: `مدة العينة ${seconds.toFixed(1)} ثانية. المطلوب من 10 ثوانٍ إلى 5 دقائق.` }, 400);
+      if (seconds < 10 || seconds > 300) return json({ error: `مدة العينة ${seconds.toFixed(1)} ثانية. المطلوب من 10 ثوانٍ إلى 5 دقائق.`, seconds }, 400);
+      const engine = await cloneEngine(env, await keyringFor(env, user));
+      if (engine === 'demo') return json({ error: 'الاستنساخ يحتاج مفتاح ElevenLabs أو MiniMax. أضفه من لوحة التحكم أولاً.', code: 'no_clone_engine', seconds }, 400);
       const voiceName = String(form.get('name') || user.name || 'صوتي').slice(0, 60);
       const kk = await keyringFor(env, user);
       const result = await providers.cloneVoice(env, { bytes, filename: file.name || 'sample.wav', name: voiceName, engine, kk });
@@ -1098,7 +1118,34 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     const row = await prep(env, 'SELECT mime, data FROM audio_files WHERE id = ?').get(am[1]);
     if (!row) return new Response('not found', { status: 404 });
     const bytes = unb64(row.data);
-    return new Response(bytes, { headers: { 'content-type': row.mime || 'audio/wav', 'cache-control': 'public, max-age=3600' } });
+    const total = bytes.byteLength;
+    const mime = row.mime || 'audio/wav';
+    /* iOS Safari only plays media inline when the server honours byte ranges;
+       without a 206 it shows a bare "Error" in the player. */
+    const base = {
+      'content-type': mime,
+      'accept-ranges': 'bytes',
+      'cache-control': 'public, max-age=3600',
+      'access-control-allow-origin': '*'
+    };
+    const range = req.headers.get('range') || '';
+    const rm = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    if (rm && (rm[1] || rm[2])) {
+      let start = rm[1] ? Number(rm[1]) : total - Number(rm[2]);
+      let end = rm[1] && rm[2] ? Number(rm[2]) : total - 1;
+      if (!Number.isFinite(start) || start < 0) start = 0;
+      if (!Number.isFinite(end) || end >= total) end = total - 1;
+      if (start > end) return new Response('range not satisfiable', { status: 416, headers: { 'content-range': `bytes */${total}` } });
+      const slice = bytes.slice(start, end + 1);
+      return new Response(method === 'HEAD' ? null : slice, {
+        status: 206,
+        headers: { ...base, 'content-range': `bytes ${start}-${end}/${total}`, 'content-length': String(slice.byteLength) }
+      });
+    }
+    return new Response(method === 'HEAD' ? null : bytes, {
+      status: 200,
+      headers: { ...base, 'content-length': String(total) }
+    });
   }
 
   return null;

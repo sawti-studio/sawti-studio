@@ -3,7 +3,8 @@ const state = {
   selectedVoice: null, selectedTone: null, lastResult: null,
   lang: 'ar', dialect: 'all', style: 'all', gender: 'all',
   tags: [], tagLibrary: [], tagMode: 'cursor', tagProposals: null, autoNote: null, autoUndo: null,
-  adminTab: 'overview', adminData: {}
+  adminTab: 'overview', adminData: {},
+  enhanced: null
 };
 
 const I18N = window.SawtiI18n;
@@ -257,7 +258,7 @@ function renderChrome() {
 }
 
 /* ---------------- routing ---------------- */
-const routes = { studio: viewStudio, library: viewLibrary, voice: viewVoice, history: viewHistory, settings: viewSettings, admin: viewAdmin };
+const routes = { studio: viewStudio, library: viewLibrary, voice: viewVoice, clone: viewClone, history: viewHistory, settings: viewSettings, admin: viewAdmin };
 function route() {
   const name = (location.hash.replace('#/', '') || 'studio').split('?')[0];
   const view = routes[name] || viewStudio;
@@ -402,6 +403,8 @@ function viewStudio() {
 
         <textarea class="editor" id="editor" maxlength="20000" placeholder="اكتب هنا النص الذي تريد سماعه بصوت ${esc(v ? v.nameAr : 'مختار')}..."></textarea>
         <div id="gen-note"></div>
+
+        <div id="enhance-panel">${enhancePanelHtml()}</div>
         <div class="editor-foot">
           <span class="mono seg-note" id="seg-note"></span>
           <div class="row">
@@ -410,7 +413,6 @@ function viewStudio() {
             <button class="btn primary" id="generate" type="button">توليد التعليق</button>
           </div>
         </div>
-        <div id="enhance-panel"></div>
         <div id="result" class="result-slot"></div>
         <details class="ws-history">
           <summary>آخر ما أنتجته</summary>
@@ -472,7 +474,7 @@ function viewStudio() {
     enhBtn.disabled = true;
     const label = enhBtn.textContent;
     enhBtn.textContent = isEn() ? 'Improving…' : 'جارٍ التحسين…';
-    panel.innerHTML = '';
+    panel.innerHTML = enhancePanelHtml();
     try {
       const r = await api('/api/enhance', { method: 'POST', body: JSON.stringify({
         text,
@@ -481,22 +483,9 @@ function viewStudio() {
       }) });
       const improved = (r.text || '').trim();
       if (!improved) throw new Error(isEn() ? 'No result' : 'مفيش نتيجة');
-      panel.innerHTML = `
-        <div class="card enhance-card">
-          <div class="enhance-head">
-            <b>${isEn() ? 'Improved script' : 'النسخة المحسّنة'}</b>
-            <div class="row">
-              <button class="btn ghost" id="enh-reject" type="button">${isEn() ? 'Keep mine' : 'سيب الأصلي'}</button>
-              <button class="btn primary" id="enh-use" type="button">${isEn() ? 'Use it and generate' : 'استخدمها وولّد'}</button>
-            </div>
-          </div>
-          <div class="enhance-grid">
-            <div><small>${isEn() ? 'You wrote' : 'اللي كتبته'}</small><p class="enhance-text">${esc(text)}</p></div>
-            <div><small>${isEn() ? 'Improved' : 'المحسّن'}</small><p class="enhance-text improved">${esc(improved)}</p></div>
-          </div>
-        </div>`;
-      $('#enh-reject').onclick = () => { panel.innerHTML = ''; };
-      $('#enh-use').onclick = () => { ed.value = improved; state.draftText = improved; updateCounters(); panel.innerHTML = ''; generate(); };
+      state.enhanced = { text: improved, original: text, active: false };
+      panel.innerHTML = enhancePanelHtml();
+      bindEnhancePanel();
     } catch (e) {
       toast(e.message || (isEn() ? 'Could not improve the script' : 'تعذر تحسين النص'), 'err');
     } finally {
@@ -507,6 +496,7 @@ function viewStudio() {
   const goSet = $('#go-settings');
   if (goSet) goSet.onclick = () => { location.hash = '#/settings'; };
   if (state.lastResult) renderResult(state.lastResult);
+  bindEnhancePanel();
 }
 
 function tagName(id) {
@@ -669,10 +659,88 @@ function renderAutoNote() {
   };
 }
 
+function enhancePanelHtml() {
+  const e = state.enhanced;
+  if (!e || !e.text) {
+    return `<div class="card enhance-card enhance-empty">
+      <div class="enhance-head">
+        <b>${isEn() ? 'Improved script' : 'النسخة المحسّنة'}</b>
+        <small>${isEn() ? 'appears here after you press ✨ Improve' : 'تظهر هنا بعد ما تضغط ✨ تحسين'}</small>
+      </div>
+      <p class="hint" style="margin:0">${isEn() ? 'The rewritten script lands here, and you choose whether to use it or keep yours.' : 'النسخة المحسّنة تظهر هنا، وتختار تستخدمها أو تسيب الأصلية زي ما هي.'}</p>
+    </div>`;
+  }
+  const usingEnhanced = !!e.active;
+  return `<div class="card enhance-card">
+    <div class="enhance-head">
+      <b>${isEn() ? 'Improved script' : 'النسخة المحسّنة'}</b>
+      <div class="row">
+        <span class="pill ${usingEnhanced ? 'ok' : ''}">${usingEnhanced
+          ? (isEn() ? 'in use now: improved' : 'المستخدمة الآن: المحسّنة')
+          : (isEn() ? 'in use now: yours' : 'المستخدمة الآن: الأصلية')}</span>
+        <button class="btn ghost ${usingEnhanced ? '' : 'on'}" id="enh-reject" type="button">${isEn() ? 'Keep mine' : 'سيب الأصلي'}</button>
+        <button class="btn primary ${usingEnhanced ? 'on' : ''}" id="enh-use" type="button">${isEn() ? 'Use it' : 'استخدمها'}</button>
+      </div>
+    </div>
+    <div class="enhance-grid">
+      <div><small>${isEn() ? 'You wrote' : 'اللي كتبته'}</small><p class="enhance-text">${esc(e.original)}</p></div>
+      <div><small>${isEn() ? 'Improved' : 'المحسّن'}</small><p class="enhance-text improved">${esc(e.text)}</p></div>
+    </div>
+  </div>`;
+}
+
+function hasMarkers(text) {
+  return /\[[^\[\]]{1,24}\]/.test(String(text || ''));
+}
+
+/* the tags always describe the version that will actually be generated */
+async function syncTagsForActive() {
+  renderAppliedTags();
+  const ed = $('#editor');
+  if (!ed || !ed.value.trim()) return;
+  if (hasMarkers(ed.value)) return;
+  await autoTags();
+}
+
+function bindEnhancePanel() {
+  const use = $('#enh-use');
+  if (use) use.onclick = async () => {
+    const ed = $('#editor');
+    if (!ed || !state.enhanced) return;
+    state.enhanced.active = true;
+    ed.value = state.enhanced.text;
+    state.draftText = ed.value;
+    updateCounters();
+    const panel = $('#enhance-panel');
+    if (panel) panel.innerHTML = enhancePanelHtml();
+    bindEnhancePanel();
+    await syncTagsForActive();
+    toast(isEn() ? 'Improved script is in the box' : 'النسخة المحسّنة بقت في الصندوق', 'ok');
+  };
+  const rej = $('#enh-reject');
+  if (rej) rej.onclick = async () => {
+    const ed = $('#editor');
+    if (!ed || !state.enhanced) return;
+    state.enhanced.active = false;
+    ed.value = state.enhanced.original;
+    state.draftText = ed.value;
+    updateCounters();
+    const panel = $('#enhance-panel');
+    if (panel) panel.innerHTML = enhancePanelHtml();
+    bindEnhancePanel();
+    await syncTagsForActive();
+  };
+}
+
 function renderResult(out) {
   const slot = document.getElementById('result');
   if (!slot) return;
   const when = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  const ext = String(out.url || '').split('.').pop() || 'wav';
+  const d0 = new Date();
+  const p2 = n => String(n).padStart(2, '0');
+  const fname = `vela-take-${d0.getFullYear()}-${p2(d0.getMonth() + 1)}-${p2(d0.getDate())}-${p2(d0.getHours())}${p2(d0.getMinutes())}.${ext}`;
+  const dlLabel = isEn() ? 'Download the file' : 'تنزيل الملف';
   slot.innerHTML = `
     <div class="result-card">
       <div class="result-head">
@@ -680,15 +748,51 @@ function renderResult(out) {
           <b>التعليق جاهز</b>
           <small>${out.chars} حرفاً · ${esc(out.provider)} · ${(out.ms / 1000).toFixed(1)} ثانية معالجة · ${when}</small>
         </div>
-        <a class="btn ghost" href="${out.url}" download>تنزيل الملف</a>
       </div>
-      <audio controls autoplay src="${out.url}"></audio>
+      <div class="res-player">
+        <audio controls autoplay preload="metadata" src="${out.url}" id="res-audio"></audio>
+        <span class="mono res-dur" id="res-dur">--:--</span>
+        <a class="icon-btn" id="res-dl" href="${out.url}" download="${fname}" title="${dlLabel}" aria-label="${dlLabel}">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <div class="menu-wrap">
+          <button class="icon-btn" id="res-menu" type="button" aria-label="المزيد" aria-haspopup="true" aria-expanded="false">⋮</button>
+          <div class="menu" id="res-menu-list" hidden>
+            <a href="${out.url}" download="${fname}">${dlLabel}</a>
+          </div>
+        </div>
+      </div>
       ${out.tags && out.tags.length ? `<div class="tag-row">${out.tags.map(t => `<span class="tag-chip static"><b>${esc(isEn() ? (state.tagLibrary.find(x => x.id === t.tagId) || {}).name || t.nameAr : t.nameAr)}</b></span>`).join('')}</div>` : ''}
       <div class="result-foot">
         <span>المتبقي من حصتك اليوم ${out.remaining} حرف</span>
         ${out.failover && out.failover.length ? '<span class="pill ok">تم التحويل تلقائياً إلى محرك الاحتياط</span>' : ''}
       </div>
     </div>`;
+  const au = document.getElementById('res-audio');
+  const dur = document.getElementById('res-dur');
+  if (au && dur) {
+    const paint = () => {
+      const d = au.duration;
+      if (!isFinite(d) || !d) return;
+      dur.textContent = Math.floor(d / 60) + ':' + String(Math.round(d % 60)).padStart(2, '0');
+    };
+    au.addEventListener('loadedmetadata', paint);
+    au.addEventListener('durationchange', paint);
+    paint();
+  }
+  const menuBtn = document.getElementById('res-menu');
+  const menuList = document.getElementById('res-menu-list');
+  if (menuBtn && menuList) {
+    menuBtn.onclick = e => {
+      e.stopPropagation();
+      const open = menuList.hidden;
+      menuList.hidden = !open;
+      menuBtn.setAttribute('aria-expanded', String(open));
+    };
+    document.addEventListener('click', () => {
+      if (!menuList.hidden) { menuList.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); }
+    }, { once: true });
+  }
 }
 
 /* the picker: language -> dialect -> tone, always over voices that exist */
@@ -716,7 +820,7 @@ function stylesAvailable() {
 function voiceCards() {
   const list = visibleVoices();
   if (!list.length) {
-    if (g === 'child') return `<div class="empty" style="grid-column:1/-1">لا توجد أصوات أطفال على المحرك الحالي. القسم جاهز، ويُملأ عند إضافة صوت طفل مصمم.</div>`;
+    if (state.gender === 'child') return `<div class="empty" style="grid-column:1/-1">لا توجد أصوات أطفال على المحرك الحالي. القسم جاهز، ويُملأ عند إضافة صوت طفل مصمم.</div>`;
     return `<div class="empty" style="grid-column:1/-1">لا أصوات في هذا التصنيف بعد.</div>`;
   }
   const gLabel = v => v.gender === 'female' ? 'نسائي' : v.gender === 'child' ? 'أطفال' : v.gender === 'neutral' ? 'محايد' : 'رجالي';
@@ -858,85 +962,46 @@ function viewLibrary() {
   });
 }
 
-/* ---------------- my voice ---------------- */
+/* ---------------- cloned voices (list) ---------------- */
+function cloneCard(v) {
+  const clone = state.me.clone || {};
+  const sample = clone.sampleUrl || null;
+  const name = v ? vname(v) : (clone.name || 'صوتي');
+  return `<div class="card clone-card">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div>
+        <h2 style="margin:0">${esc(name)}</h2>
+        <p class="hint" style="margin:6px 0 0">${clone.createdAt ? `استُنسخ في ${new Date(clone.createdAt).toLocaleString('ar-EG')}` : ''}${clone.provider ? ` على محرك ${esc(clone.provider)}` : ''}</p>
+      </div>
+      <span class="pill ok">${isEn() ? 'ready' : 'جاهز'}</span>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" data-use-clone="${esc(v ? v.id : '')}" type="button">${isEn() ? 'Use it in the studio' : 'استخدمه في الاستوديو'}</button>
+    </div>
+    ${sample ? `<div style="margin-top:14px">
+      <p class="hint" style="margin:0 0 6px">${isEn() ? 'A sample of your cloned voice:' : 'عيّنة من صوتك المستنسخ:'}</p>
+      <div class="res-player">
+        <audio controls preload="metadata" src="${esc(sample)}" style="width:100%"></audio>
+        <a class="icon-btn" href="${esc(sample)}" download="vela-my-voice-sample.wav" title="${isEn() ? 'Download the sample' : 'نزّل العينة'}" aria-label="${isEn() ? 'Download the sample' : 'نزّل العينة'}">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      </div>
+    </div>` : ''}
+  </div>`;
+}
+
 function viewVoice() {
-  const clone = state.me.clone;
-  const ready = state.me.cloneEngine !== 'demo';
+  const mine = state.voices.filter(v => v.mine);
+  const hasClone = !!state.me.clone;
   main.innerHTML = `
     <section class="page-head">
-      <div><h1>صوتي المستنسخ</h1><p>استنساخ واحد لكل مستخدم. العينة من ١٠ ثوانٍ إلى ٥ دقائق، وبجودة نظيفة.</p></div>
+      <div><h1>صوتك المستنسخ</h1><p>الأصوات المستنسخة على حسابك. كل صوت تسمعه وتنزّله من هنا، وتستخدمه في الاستوديو.</p></div>
     </section>
-    ${clone ? `
+    ${hasClone ? (mine.length ? mine.map(cloneCard).join('') : cloneCard(null)) : `
       <div class="card">
-        <h2>صوتك جاهز</h2>
-        <p class="hint">استُنسخ في ${new Date(clone.createdAt).toLocaleString('ar-EG')} على محرك ${esc(clone.provider)}</p>
-        <div class="row" style="margin-top:10px">
-          <span class="pill ok">${esc(clone.name)}</span>
-          <button class="btn primary" id="use-clone">استخدمه في الاستوديو</button>
-        </div>
-        ${clone.sampleUrl ? `<div style="margin-top:14px">
-          <p class="hint" style="margin:0 0 6px">عيّنة من صوتك المستنسخ، مولّدة الآن من نفس العينة التي رفعتها:</p>
-          <audio controls preload="none" src="${esc(clone.sampleUrl)}" style="width:100%"></audio>
-          <a class="btn ghost" href="${esc(clone.sampleUrl)}" download style="margin-top:8px">نزّل العينة</a>
-        </div>` : ''}
-        <p class="hint" style="margin-top:16px">لتغيير الصوت المستنسخ، تواصل مع إدارة المنصة لإعادة ضبطه.</p>
-      </div>` : `
-      <div class="card">
-        ${ready ? '' : `<div class="notice err" style="margin-bottom:14px">
-          <span><b>الاستنساخ يحتاج مفتاح ElevenLabs أو MiniMax.</b>
-          مفتاح Gemini المجاني لا يسمح باستنساخ الأصوات: الـ API يرد بـ 403 «Voice replication … requires Paid Quota Tier 1 or higher (current project tier: Free Quota Tier)».
-          أضف مفتاح ElevenLabs أو MiniMax من الإعدادات، وبعدها يعمل الاستنساخ من هذه الصفحة نفسها.</span>
-          <a href="#/settings" class="btn ghost">الإعدادات</a>
-        </div>`}
-        <div class="consent-line">
-          <b>جملة الموافقة (تُقرأ بصوت صاحب الصوت قبل الاستنساخ)</b>
-          <p dir="rtl">«أنا صاحب هذا الصوت، وأوافق على استخدامه لإنشاء نموذج صوتي اصطناعي.»</p>
-          <p dir="ltr" class="en">"I am the owner of this voice and I consent to using this voice to create a synthetic voice model."</p>
-        </div>
-        <div class="cp" id="cloneProgress" data-lang="ar" hidden>
-          <div class="cp-head">
-            <b class="cp-title">جارٍ استنساخ صوتك</b>
-            <span class="cp-timer" data-cp-timer>00:00</span>
-          </div>
-          <ol class="cp-steps">
-            <li class="cp-step" data-state="pending">
-              <span class="cp-dot" aria-hidden="true"></span>
-              <span class="cp-label"><b>رفع العينة</b><small>ملف واحد، من ١٠ ثوانٍ إلى ٥ دقائق</small></span>
-            </li>
-            <li class="cp-step" data-state="pending">
-              <span class="cp-dot" aria-hidden="true"></span>
-              <span class="cp-label"><b>تدريب الصوت</b><small>جارٍ بناء النموذج… قد يستغرق دقيقة</small></span>
-            </li>
-            <li class="cp-step" data-state="pending">
-              <span class="cp-dot" aria-hidden="true"></span>
-              <span class="cp-label"><b>أول جملة</b><small>نولّد جملة تجريبية لتسمع صوتك</small></span>
-            </li>
-          </ol>
-          <div class="cp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="تقدّم الاستنساخ">
-            <span data-cp-fill style="width:0%"></span>
-          </div>
-        </div>
-        <h2>ارفع عينة صوتك</h2>
-        <p class="hint">تسجيل واضح، بدون موسيقى أو ضجيج، بلهجتك الطبيعية.</p>
-        <div class="drop" id="drop">
-          <b>اسحب ملفاً هنا أو اضغط للاختيار</b>
-          <small>WAV أو MP3 · حتى ٢٠ ميجابايت · ١٠ ثوانٍ إلى ٥ دقائق</small>
-          <div id="file-name" class="hint" style="margin-top:8px"></div>
-        </div>
-        <input type="file" id="file-input" accept="audio/*" hidden />
-        <div class="grid-2" style="margin-top:14px;grid-template-columns:1fr 1fr">
-          <label class="field"><span>اسم الصوت</span><input id="clone-name" type="text" placeholder="صوتي" /></label>
-          <label class="field"><span>اللهجة</span>
-            <select id="clone-dialect">${DIALECTS.filter(d => d[0] !== 'all').map(([c, l]) => `<option value="${c}">${l}</option>`).join('')}</select>
-          </label>
-        </div>
-        <label class="check"><input type="checkbox" id="consent" />
-          <span>أؤكد أن هذا الصوت صوتي، وأن لي الحق في استخدامه، وأوافق على استنساخه واستخدامه لتوليد تعليق صوتي على هذه المنصة.</span>
-        </label>
-        <div class="row" style="margin-top:14px">
-          <button class="btn primary" id="clone-btn" ${ready ? '' : 'disabled'}>استنسخ صوتي</button>
-          <span class="hint" id="clone-status"></span>
-        </div>
+        <h2>مفيش صوت مستنسخ بعد</h2>
+        <p class="hint">الاستنساخ يبدأ من تاب «استنساخ الصوت»: سجّل من الميكروفون أو ارفع ملفاً، وبعدها يظهر صوتك هنا.</p>
+        <a class="btn primary" href="#/clone" style="margin-top:10px">افتح استنساخ الصوت</a>
       </div>`}
     <div class="card">
       <h2>كيف نحافظ على جودة الاستنساخ</h2>
@@ -947,34 +1012,248 @@ function viewVoice() {
         <li>لا تستنسخ صوت شخص آخر بدون إذن مكتوب منه.</li>
       </ul>
     </div>`;
-  if (clone) {
-    $('#use-clone').onclick = () => {
-      const mine = state.voices.find(v => v.mine);
-      if (mine) state.selectedVoice = mine.id;
-      location.hash = '#/studio';
-    };
-    return;
-  }
-  let file = null;
-  const drop = $('#drop'), input = $('#file-input');
-  drop.onclick = () => input.click();
-  input.onchange = () => { file = input.files[0]; if (file) $('#file-name').textContent = `${file.name} · ${(file.size / 1048576).toFixed(1)} ميجابايت`; };
-  ['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
-  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-  drop.addEventListener('drop', e => {
-    file = e.dataTransfer.files[0];
-    if (file) $('#file-name').textContent = `${file.name} · ${(file.size / 1048576).toFixed(1)} ميجابايت`;
+  main.querySelectorAll('[data-use-clone]').forEach(b => b.onclick = () => {
+    const id = b.dataset.useClone || (state.voices.find(v => v.mine) || {}).id;
+    if (id) state.selectedVoice = id;
+    location.hash = '#/studio';
   });
-  $('#clone-btn').onclick = async () => {
-    if (!file) return toast('اختر ملفاً صوتياً', 'err');
+}
+
+/* ---------------- cloning flow ---------------- */
+function viewClone() {
+  const clone = state.me.clone;
+  const ready = state.me.cloneEngine !== 'demo';
+  main.innerHTML = `
+    <section class="page-head">
+      <div><h1>استنساخ الصوت</h1><p>عينة واحدة، من ١٠ ثوانٍ إلى ٥ دقائق. سجّل من الميكروفون الآن، أو ارفع ملفاً جاهزاً من جهازك.</p></div>
+    </section>
+    <div class="card" id="new-sample">
+      ${clone ? `<div class="notice info" style="margin-bottom:14px">
+        <span>عندك استنساخ واحد بالفعل (${esc(clone.name || '')}). تقدر تجرّب الطريقتين وتشوف العينة، وإعادة الاستنساخ تحتاج ضبط الصوت من إدارة المنصة.</span>
+        <a href="#/voice" class="btn ghost">صوتك المستنسخ</a>
+      </div>` : ''}
+      ${ready ? '' : `<div class="notice err" style="margin-bottom:14px">
+        <span><b>الاستنساخ محتاج محرك استنساخ.</b>
+        مفتاح Gemini المجاني لا يستنسخ الأصوات، ومحركنا الخاص غير متصل الآن. العينة تُقبل وتُفحص من هنا، والاستنساخ نفسه يشتغل أول ما يتوفر محرك.</span>
+        <a href="#/settings" class="btn ghost">الإعدادات</a>
+      </div>`}
+
+      <div class="sample-paths">
+        <div class="path-card">
+          <b>١. سجّل من الميكروفون</b>
+          <p class="hint">اقرأ فقرة كاملة بصوتك الطبيعي. الميكروفون على بعد ١٥–٢٠ سم، وفي مكان هادي.</p>
+          <div class="row">
+            <button class="btn primary" id="rec-start" type="button">● ابدأ التسجيل</button>
+            <button class="btn ghost" id="rec-stop" type="button" hidden>■ وقف التسجيل</button>
+            <span class="mono rec-timer" id="rec-timer">00:00</span>
+          </div>
+          <div id="rec-result" hidden style="margin-top:12px">
+            <audio id="rec-audio" controls preload="metadata" style="width:100%"></audio>
+            <div class="row" style="margin-top:8px">
+              <span class="hint" id="rec-info"></span>
+              <button class="btn ghost" id="rec-redo" type="button">أعد التسجيل</button>
+            </div>
+          </div>
+          <div class="notice info" id="rec-note" hidden style="margin-top:10px"></div>
+        </div>
+
+        <div class="path-card">
+          <b>٢. ارفع ملفاً من جهازك</b>
+          <p class="hint">WAV أو MP3 أو M4A، حتى ٢٠ ميجابايت، من ١٠ ثوانٍ إلى ٥ دقائق.</p>
+          <div class="drop" id="drop">
+            <b>اضغط للاختيار أو اسحب الملف هنا</b>
+            <small>نحوّله تلقائياً للصيغة التي يقبلها المحرك</small>
+          </div>
+          <input type="file" id="file-input" accept="audio/*" hidden />
+          <div id="file-name" class="hint" style="margin-top:8px"></div>
+          <audio id="up-audio" controls preload="metadata" style="width:100%;margin-top:10px" hidden></audio>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:16px;grid-template-columns:1fr 1fr">
+        <label class="field"><span>اسم الصوت</span><input id="clone-name" type="text" placeholder="صوتي" /></label>
+        <label class="field"><span>اللهجة</span>
+          <select id="clone-dialect">${DIALECTS.filter(d => d[0] !== 'all').map(([c, l]) => `<option value="${c}">${l}</option>`).join('')}</select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="consent" />
+        <span>أؤكد أن هذا الصوت صوتي، وأن لي الحق في استخدامه، وأوافق على استنساخه واستخدامه لتوليد تعليق صوتي على هذه المنصة.</span>
+      </label>
+      <div class="row" style="margin-top:14px">
+        <button class="btn primary" id="clone-btn" type="button">استنساخ</button>
+        <span class="hint" id="clone-status"></span>
+      </div>
+      <div class="cp" id="cloneProgress" data-lang="ar" hidden>
+        <div class="cp-head">
+          <b class="cp-title">جارٍ استنساخ صوتك</b>
+          <span class="cp-timer" data-cp-timer>00:00</span>
+        </div>
+        <ol class="cp-steps">
+          <li class="cp-step" data-state="pending">
+            <span class="cp-dot" aria-hidden="true"></span>
+            <span class="cp-label"><b>رفع العينة</b><small>ملف واحد، من ١٠ ثوانٍ إلى ٥ دقائق</small></span>
+          </li>
+          <li class="cp-step" data-state="pending">
+            <span class="cp-dot" aria-hidden="true"></span>
+            <span class="cp-label"><b>تدريب الصوت</b><small>جارٍ بناء النموذج… قد يستغرق دقيقة</small></span>
+          </li>
+          <li class="cp-step" data-state="pending">
+            <span class="cp-dot" aria-hidden="true"></span>
+            <span class="cp-label"><b>أول جملة</b><small>نولّد جملة تجريبية لتسمع صوتك</small></span>
+          </li>
+        </ol>
+        <div class="cp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="تقدّم الاستنساخ">
+          <span data-cp-fill style="width:0%"></span>
+        </div>
+      </div>
+    </div>`;
+
+  /* ---------- one sample, two ways in ---------- */
+  let sample = null;
+  let recorder = null, chunks = [], recTimer = null, recStarted = 0;
+
+  const note = (html, kind = 'info') => {
+    const box = $('#rec-note');
+    if (!box) return;
+    box.className = 'notice ' + kind;
+    box.innerHTML = html;
+    box.hidden = false;
+  };
+  const clearNote = () => { const box = $('#rec-note'); if (box) box.hidden = true; };
+  const fmt = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+
+  /* the browser records webm/opus or mp4/aac; both are re-encoded here to
+     16 kHz mono WAV, so the record path and the upload path hand the server
+     exactly the same kind of file */
+  async function toWav(blob) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const buf = await blob.arrayBuffer();
+    const ctx = new AC();
+    const decoded = await ctx.decodeAudioData(buf.slice(0));
+    const rate = 16000;
+    const frames = Math.max(1, Math.ceil(decoded.duration * rate));
+    const off = new OfflineAudioContext(1, frames, rate);
+    const src = off.createBufferSource();
+    src.buffer = decoded;
+    src.connect(off.destination);
+    src.start();
+    const rendered = await off.startRendering();
+    if (ctx.close) ctx.close();
+    const pcm = rendered.getChannelData(0);
+    const out = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); out.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE');
+    str(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+    out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+    str(36, 'data'); out.setUint32(40, pcm.length * 2, true);
+    let o = 44;
+    for (let i = 0; i < pcm.length; i++, o += 2) {
+      const v = Math.max(-1, Math.min(1, pcm[i]));
+      out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+    }
+    return { blob: new Blob([out.buffer], { type: 'audio/wav' }), seconds: rendered.duration };
+  }
+
+  async function acceptBlob(blob, source, label) {
+    const el = source === 'record' ? $('#rec-audio') : $('#up-audio');
+    const info = $('#rec-info');
+    try {
+      if (info && source === 'record') info.textContent = 'جارٍ تجهيز العينة…';
+      const wav = await toWav(blob);
+      sample = { blob: wav.blob, seconds: wav.seconds, source };
+      if (el) {
+        el.src = URL.createObjectURL(wav.blob);
+        el.hidden = false;
+      }
+      if (source === 'record') {
+        const box = $('#rec-result');
+        if (box) box.hidden = false;
+        if (info) info.textContent = `مدة العينة ${fmt(wav.seconds)}`;
+      } else {
+        const fn = $('#file-name');
+        if (fn) fn.textContent = `${label} · ${fmt(wav.seconds)} · جاهزة للاستنساخ`;
+      }
+      const st = $('#clone-status'); if (st) st.textContent = '';
+      if (wav.seconds < 10) note('العينة أقصر من ١٠ ثوانٍ. سجّل أو ارفع مقطعاً أطول شوية.', 'warn');
+      else if (wav.seconds > 300) note('العينة أطول من ٥ دقائق. اختصرها قبل الاستنساخ.', 'warn');
+      else clearNote();
+    } catch (e) {
+      if (info && source === 'record') info.textContent = '';
+      note('المتصفح مش قادر يقرأ الصوت ده. جرّب ملف WAV أو MP3، أو سجّل من الميكروفون مباشرة.', 'err');
+    }
+  }
+
+  const recStart = $('#rec-start');
+  const recStop = $('#rec-stop');
+  if (recStart) recStart.onclick = async () => {
+    clearNote();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return note('المتصفح ده مش بيدعم التسجيل من الميكروفون. استخدم رفع ملف من جهازك.', 'err');
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const types = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+      const mime = (window.MediaRecorder ? types.find(t => MediaRecorder.isTypeSupported(t)) : '') || '';
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      chunks = [];
+      recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size) acceptBlob(blob, 'record', 'تسجيل');
+      };
+      recorder.start(250);
+      recStarted = Date.now();
+      recStart.hidden = true; recStop.hidden = false;
+      const timer = $('#rec-timer');
+      recTimer = setInterval(() => {
+        const s = (Date.now() - recStarted) / 1000;
+        if (timer) timer.textContent = fmt(s);
+        if (s >= 300 && recorder && recorder.state === 'recording') recorder.stop();
+      }, 250);
+    } catch (e) {
+      recStart.hidden = false; recStop.hidden = true;
+      note('المتصفح مش سامح بالميكروفون. من إعدادات المتصفح اسمح بالميكروفون للموقع، أو ارفع ملف من جهازك.', 'err');
+    }
+  };
+  if (recStop) recStop.onclick = () => {
+    if (recorder && recorder.state === 'recording') recorder.stop();
+    clearInterval(recTimer);
+    recStop.hidden = true; recStart.hidden = false;
+  };
+  const redo = $('#rec-redo');
+  if (redo) redo.onclick = () => {
+    sample = null;
+    const box = $('#rec-result'); if (box) box.hidden = true;
+    const au = $('#rec-audio'); if (au) { au.removeAttribute('src'); au.hidden = true; }
+    const timer = $('#rec-timer'); if (timer) timer.textContent = '00:00';
+    clearNote();
+  };
+
+  const drop = $('#drop'), input = $('#file-input');
+  if (drop && input) {
+    drop.onclick = () => input.click();
+    input.onchange = () => { const f = input.files[0]; if (f) acceptBlob(f, 'upload', f.name); };
+    ['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => {
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) acceptBlob(f, 'upload', f.name);
+    });
+  }
+
+  const cloneBtn = $('#clone-btn');
+  if (cloneBtn) cloneBtn.onclick = async () => {
+    if (!sample) return toast('سجّل من الميكروفون أو ارفع ملف أولاً', 'err');
     if (!$('#consent').checked) return toast('أكد موافقتك على استنساخ صوتك', 'err');
+    if (sample.seconds < 10) return toast('العينة أقصر من ١٠ ثوانٍ', 'err');
+    if (sample.seconds > 300) return toast('العينة أطول من ٥ دقائق', 'err');
     const fd = new FormData();
-    fd.append('sample', file);
+    fd.append('sample', sample.blob, 'sample.wav');
     fd.append('consent', 'true');
     fd.append('name', $('#clone-name').value || 'صوتي');
     fd.append('dialect', $('#clone-dialect').value);
-    const btn = $('#clone-btn');
-    btn.disabled = true;
+    cloneBtn.disabled = true;
     $('#clone-status').textContent = 'جارٍ الاستنساخ… قد يستغرق دقيقة';
     const panel = document.getElementById('cloneProgress');
     if (panel && window.VelaCloneProgress) {
@@ -995,7 +1274,7 @@ function viewVoice() {
       if (panel && window.VelaCloneProgress) VelaCloneProgress.set(1, 'error', e.message);
       toast(e.message, 'err');
       $('#clone-status').textContent = '';
-      btn.disabled = false;
+      cloneBtn.disabled = false;
     }
   };
 }
