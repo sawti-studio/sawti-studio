@@ -6,7 +6,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "deploy:cf": "wrangler deploy --config wrangler.toml"
   },
   "engines": {
     "node": "22.x"
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "pg-mem": "^3.0.14",
-    "puppeteer-core": "^23.11.1"
+    "puppeteer-core": "^23.11.1",
+    "wrangler": "^4.171.0"
   }
 }
