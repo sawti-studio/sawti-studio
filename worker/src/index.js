@@ -373,6 +373,22 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
   }
 
+  /* Live engine state for the studio. One cheap probe, cached for a few seconds
+     so a page that is polling cannot turn into a flood against the tunnel. */
+  if (path === '/api/engine/health' && method === 'GET') {
+    const base = String(env.SAWTI_TTS_URL || '').replace(/\/+$/, '');
+    if (!base) return json({ up: false, configured: false }, 200);
+    const t = Date.now();
+    if (engineProbe.at && t - engineProbe.at < 6000) return json({ up: engineProbe.up, cached: true }, 200);
+    let up = false;
+    try {
+      const r = await fetch(base + '/health', { signal: AbortSignal.timeout(5000) });
+      up = r.ok;
+    } catch { up = false; }
+    engineProbe = { at: t, up };
+    return json({ up, checkedAt: t }, 200);
+  }
+
   /* the clone engine on a tunnel: it re-registers its URL here whenever the
      tunnel restarts, so nobody has to touch a Worker secret by hand. */
   if (path === '/api/engine/url' && method === 'POST') {
@@ -942,6 +958,14 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       if (e.code === 'voice_engine') {
         return json({ error: 'الصوت ده محتاج مفتاح من الإعدادات قبل ما يشتغل.', code: 'voice_engine' }, 409);
       }
+      /* The engine is a tunnel that drops; this is a temporary state, not the
+         user's fault, so it gets one plain line and the page resumes by itself. */
+      if (e.code === 'engine_down') {
+        return json({
+          error: 'محرك الصوت بيرجع حالياً. النص محفوظ والتوليد هيكمل لوحده أول ما يرجع.',
+          code: 'engine_down', retryAfter: 8
+        }, 503);
+      }
       return json({ error: e.message }, 502);
     }
   }
@@ -1372,11 +1396,27 @@ async function renderLanding(env, html, lang, origin) {
     .replaceAll('{{ENGINE_JSON}}', engineJson);
 }
 
+/* last answer from the engine's /health, shared by the probe route */
+let engineProbe = { at: 0, up: false };
+
 export default {
   async scheduled(event, env, ctx) {
     await ready(env);
     const res = await purgeOldAudio(env);
     console.log('retention purge', JSON.stringify(res));
+    /* every five minutes: keep a record of whether the engine answered, so a
+       down tunnel is visible as a state and not discovered by a user */
+    try {
+      const base = String((await getSetting(env, 'tts_url', '')) || env.SAWTI_TTS_URL || '').replace(/\/+$/, '');
+      let up = false;
+      if (base) {
+        try {
+          const r = await fetch(base + '/health', { signal: AbortSignal.timeout(6000) });
+          up = r.ok;
+        } catch { up = false; }
+      }
+      await setSetting(env, 'engine_state', JSON.stringify({ up, at: Date.now() }));
+    } catch (e) { console.log('engine probe failed', String(e.message || e)); }
   },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);

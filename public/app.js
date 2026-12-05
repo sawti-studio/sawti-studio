@@ -83,6 +83,30 @@ async function api(path, opts = {}) {
   return data;
 }
 
+
+/* ---------------- engine outage: hold the text, resume on its own ----------------
+   The clone engine lives on a tunnel that drops. While it is down the page keeps
+   the text, says one plain line, and watches /api/engine/health; when the engine
+   answers again the same request is sent without the user pressing anything. */
+let engineHold = false;
+let engineAutoTries = 0;
+
+function waitForEngine(maxMs = 20 * 60 * 1000) {
+  const t0 = Date.now();
+  return new Promise(resolve => {
+    const tick = async () => {
+      try {
+        const r = await fetch('/api/engine/health', { credentials: 'same-origin', cache: 'no-store' });
+        const d = await r.json();
+        if (d && d.up) return resolve(true);
+      } catch { /* the worker itself being unreachable is still "not yet" */ }
+      if (Date.now() - t0 > maxMs) return resolve(false);
+      setTimeout(tick, 8000);
+    };
+    setTimeout(tick, 4000);
+  });
+}
+
 /* ---------------- auth ---------------- */
 let authMode = 'login';
 function openAuth(mode = 'login') {
@@ -344,7 +368,7 @@ function viewStudio() {
               <div class="pick-body">
                 <b>${isEn() ? 'Language' : 'اللغة'}</b>
                 <div class="chips" id="lang-chips">
-                  ${[['ar', isEn() ? 'Arabic' : 'عربي'], ['en', isEn() ? 'English' : 'إنجليزي']].map(([c, l]) =>
+                  ${[['ar', isEn() ? 'Arabic' : 'عربي']].map(([c, l]) =>
                     `<button class="chip ${state.lang === c ? 'on' : ''}" data-lang="${c}">${l}</button>`).join('')}
                 </div>
               </div>
@@ -969,6 +993,7 @@ async function generate() {
       body: JSON.stringify({ text, voiceId: state.selectedVoice, toneId: state.selectedTone, speed: state.speed || 1 })
     });
     state.lastResult = out;
+    engineAutoTries = 0;
     renderResult(out);
     const [me, h] = await Promise.all([api('/api/me'), api('/api/history')]);
     state.me = me; state.history = h.items;
@@ -979,8 +1004,40 @@ async function generate() {
     if (player) player.scrollIntoView({ behavior: 'smooth', block: 'center' });
     toast(out.failover && out.failover.length ? 'تم التوليد على محرك الاحتياط' : 'تم التوليد', 'ok');
   } catch (e) {
-    toast(e.message, 'err');
     const box = document.getElementById('gen-note');
+    if (e.code === 'engine_down') {
+      /* one plain line, no technical detail, and the text is never touched */
+      engineHold = true;
+      btn.disabled = true;
+      btn.textContent = isEn() ? 'Engine coming back…' : 'محرك الصوت بيرجع…';
+      if (box) {
+        box.innerHTML = `<div class="notice warn"><span>${isEn()
+          ? 'The voice engine is coming back. Your text is saved and generation resumes on its own.'
+          : 'محرك الصوت بيرجع حالياً. النص محفوظ والتوليد هيكمل لوحده أول ما يرجع.'}</span></div>`;
+      }
+      if (engineAutoTries < 3) {
+        engineAutoTries++;
+        const up = await waitForEngine();
+        engineHold = false;
+        if (up) {
+          if (box) box.innerHTML = '';
+          setTimeout(() => generate(), 300);
+        } else if (box) {
+          box.innerHTML = `<div class="notice warn"><span>${isEn()
+            ? 'The engine is still coming back. Your text is still here — press generate whenever you like.'
+            : 'المحرك لسه بيرجع. النص موجود زي ما هو، اضغط توليد لما تحب.'}</span></div>`;
+        }
+      } else {
+        engineHold = false;
+        if (box) {
+          box.innerHTML = `<div class="notice warn"><span>${isEn()
+            ? 'The engine is still coming back. Your text is still here — press generate whenever you like.'
+            : 'المحرك لسه بيرجع. النص موجود زي ما هو، اضغط توليد لما تحب.'}</span></div>`;
+        }
+      }
+      return;
+    }
+    toast(e.message, 'err');
     if (box) {
       const goSettings = ['no_key', 'provider_auth', 'voice_engine', 'req_limit'].includes(e.code);
       const resetLine = e.resetAt && ['gen_limit', 'char_limit', 'req_limit'].includes(e.code)
@@ -994,8 +1051,10 @@ async function generate() {
   } finally {
     if (progTimer) clearInterval(progTimer);
     if (segs > 1 && noteBox && noteBox.querySelector('.gen-progress')) noteBox.innerHTML = '';
-    btn.disabled = false;
-    btn.textContent = 'توليد الصوت';
+    if (!engineHold) {
+      btn.disabled = false;
+      btn.textContent = isEn() ? 'Generate voice' : 'توليد الصوت';
+    }
   }
 }
 

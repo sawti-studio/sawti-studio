@@ -562,10 +562,18 @@ export async function synthesizeTagged(env, { voice, segments, tone, kk, speed }
   }
   const limit = attempts.find(a => a.code === 'provider_limit');
   const auth = attempts.find(a => a.code === 'provider_auth');
-  const err = new Error(attempts.map(a => `${a.provider}: ${a.error}`).join(' | ') || 'فشل التوليد');
+  /* An outage of our own engine is a temporary state the page handles by
+     waiting, not a message to hand the user. It must keep its code through
+     this wrapper or the page cannot tell it apart from a real failure. */
+  const down = attempts.find(a => a.code === 'engine_down');
+  const err = new Error(
+    down ? 'محرك الصوت بيرجع حالياً. النص محفوظ والتوليد هيكمل لوحده أول ما يرجع.'
+      : (attempts.map(a => `${a.provider}: ${a.error}`).join(' | ') || 'فشل التوليد')
+  );
   err.attempts = attempts;
   if (limit) { err.code = 'provider_limit'; err.provider = limit.provider; err.detail = limit.error; }
   else if (auth) { err.code = 'provider_auth'; err.provider = auth.provider; err.detail = auth.error; }
+  else if (down) { err.code = 'engine_down'; err.provider = down.provider; }
   throw err;
 }
 
