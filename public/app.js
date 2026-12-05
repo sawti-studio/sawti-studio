@@ -1124,15 +1124,6 @@ function viewClone() {
       <button type="button" data-ctab="pro" class="soon-tab" disabled aria-disabled="true">استنساخ احترافي<small>Coming Soon</small></button>
     </div>
     <div class="card" id="new-sample" data-cpane="free">
-      ${(clone && !owner) ? `<div class="notice info" style="margin-bottom:14px">
-        <span>عندك استنساخ واحد بالفعل (${esc(clone.name || '')}). تقدر تجرّب الطريقتين وتشوف العينة، وإعادة الاستنساخ تحتاج ضبط الصوت من إدارة المنصة.</span>
-        <a href="#/voice" class="btn ghost">صوتك المستنسخ</a>
-      </div>` : ''}
-      ${ready ? '' : `<div class="notice err" style="margin-bottom:14px">
-        <span><b>الاستنساخ محتاج محرك استنساخ.</b>
-        مفتاح Gemini المجاني لا يستنسخ الأصوات، ومحركنا الخاص غير متصل الآن. العينة تُقبل وتُفحص من هنا، والاستنساخ نفسه يشتغل أول ما يتوفر محرك.</span>
-        <a href="#/settings" class="btn ghost">الإعدادات</a>
-      </div>`}
 
       <div class="sample-paths">
         <div class="path-card">
@@ -1390,8 +1381,12 @@ function viewClone() {
       await boot();
       toast('تم استنساخ صوتك', 'ok');
     } catch (e) {
-      if (panel && window.VelaCloneProgress) VelaCloneProgress.set(1, 'error', e.message);
-      toast(e.message, 'err');
+      /* engine trouble is never spelled out to a user: no keys, no tunnels, no settings */
+      const plain = ['no_clone_engine', 'clone_engine_down', 'provider_limit', 'provider_auth'].includes(e.code)
+        ? (isEn() ? 'Cloning is paused for a moment, try again shortly.' : 'الاستنساخ متوقف مؤقتاً، جرّب بعد شوية.')
+        : e.message;
+      if (panel && window.VelaCloneProgress) VelaCloneProgress.set(1, 'error', plain);
+      toast(plain, 'err');
       $('#clone-status').textContent = '';
       cloneBtn.disabled = false;
     }
