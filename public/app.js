@@ -314,10 +314,17 @@ function viewStudio() {
     </section>
     ${state.me?.hasKeys === false ? `<div class="card key-banner">
       <div>
-        <b>${isEn() ? 'Add your engine key to start generating' : 'أضف مفتاح محرك لتبدأ التوليد'}</b>
-        <p class="hint" style="margin:4px 0 0">${isEn() ? 'Your generations run on your own key. Gemini has a free tier; add it once in Settings.' : 'التوليد يعمل بمفتاحك أنت. Gemini له حد مجاني، وأضفه مرة واحدة من الإعدادات.'}</p>
+        <b>${isEn() ? 'Add your engine key once to start generating' : 'أضف مفتاح المحرك مرة واحدة لتبدأ التوليد'}</b>
+        <p class="hint" style="margin:4px 0 6px">${isEn()
+          ? 'Generation runs on your own key, not ours. Gemini has a free tier and covers every voice in the library. Get a key from Google AI Studio (aistudio.google.com/app/apikey), paste it here once: it is encrypted on the server, never shown again, and only ever used to call the provider you chose.'
+          : 'التوليد يعمل بمفتاحك أنت، لا بمفتاحنا. Gemini له حد مجاني ويغطي كل أصوات المكتبة. هات المفتاح من Google AI Studio (aistudio.google.com/app/apikey) والصقه هنا مرة واحدة: يُحفظ مشفّراً على الخادم، ولا يظهر مرة أخرى، ولا يُستخدم إلا لاستدعاء المزوّد الذي اخترته.'}</p>
+        <div class="row">
+          <input id="onb-key" type="password" dir="ltr" placeholder="AIza…" autocomplete="off" style="flex:1;min-width:220px">
+          <button class="btn primary" id="onb-save">${isEn() ? 'Save key' : 'احفظ المفتاح'}</button>
+          <a class="btn ghost" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">${isEn() ? 'Get a key' : 'هات مفتاح'}</a>
+        </div>
+        <p class="hint" id="onb-msg" style="margin:6px 0 0"></p>
       </div>
-      <button class="btn primary" id="go-settings">${isEn() ? 'Open settings' : 'افتح الإعدادات'}</button>
     </div>` : ''}
 
     <div class="ws">
@@ -495,6 +502,34 @@ function viewStudio() {
   $('#generate').onclick = generate;
   const goSet = $('#go-settings');
   if (goSet) goSet.onclick = () => { location.hash = '#/settings'; };
+  /* One-time key step: an ordinary account adds its key here, once, and the
+     server refuses a second one, so this is the only place it is ever typed. */
+  const onbSave = $('#onb-save');
+  if (onbSave) {
+    onbSave.onclick = async () => {
+      const field = $('#onb-key');
+      const msgEl = $('#onb-msg');
+      const key = (field && field.value || '').trim();
+      const say = (t, ok) => { if (msgEl) { msgEl.textContent = t; msgEl.className = 'hint ' + (ok ? 'ok-line' : 'err-line'); } };
+      if (key.length < 20) { say(isEn() ? 'That does not look like a key. Paste the whole key.' : 'ده مش شكل مفتاح كامل. الصق المفتاح كله.', false); return; }
+      onbSave.disabled = true;
+      say(isEn() ? 'Checking the key…' : 'بنتأكد من المفتاح…', true);
+      try {
+        const r = await api('/api/me/keys', { method: 'POST', body: JSON.stringify({ engine: 'gemini', key }) });
+        const t = r && r.test;
+        state.me = await api('/api/me');
+        if (t && t.ok === false) {
+          say(isEn() ? 'Saved, but the provider refused it: ' + (t.detail || '') : 'اتحفظ، لكن المزوّد رفضه: ' + (t.detail || ''), false);
+        } else {
+          toast(isEn() ? 'Key saved. You can generate now.' : 'تم حفظ المفتاح. تقدر تولّد دلوقتي.', 'ok');
+        }
+        renderChrome(); viewStudio();
+      } catch (e) {
+        say(e.message || (isEn() ? 'Could not save the key' : 'تعذر حفظ المفتاح'), false);
+        onbSave.disabled = false;
+      }
+    };
+  }
   if (state.lastResult) renderResult(state.lastResult);
   bindEnhancePanel();
 }

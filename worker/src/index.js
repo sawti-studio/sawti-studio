@@ -268,6 +268,8 @@ function audioDuration(bytes) {
 const PRIVACY_AR = `
 <h2>ما نحفظه</h2>
 <p>بريد حسابك واسمه كما يصل من Google، ومفاتيح محركات الصوت التي تضيفها أنت، والصوت الذي تولده ويظهر في سجلك.</p>
+<h2>عنوان IP</h2>
+<p>نسجّل عنوان IP الذي أنشأت به الحساب، وآخر عنوان IP ظهر منه الحساب مع وقته، لأجل أمان الحساب ومنع إساءة الاستخدام. تظهر هذه البيانات للمالك فقط في لوحة التحكم، ولا تُعرض لأي مستخدم آخر ولا تُشارك مع أي طرف.</p>
 <h2>المفاتيح</h2>
 <p>كل مفتاح يُشفَّر قبل تخزينه بمفتاح سري على الخادم (AES-256-GCM). لا يُعاد إلى المتصفح ولا يُعرض كاملاً ولا يُكتب في السجلات. نستخدمه فقط لتنفيذ التوليد الذي تطلبه أنت.</p>
 <h2>الصوت</h2>
@@ -279,6 +281,8 @@ const PRIVACY_AR = `
 const PRIVACY_EN = `
 <h2>What we store</h2>
 <p>Your account email and name as they arrive from Google, the voice-engine keys you add, and the audio you generate, which appears in your history.</p>
+<h2>IP address</h2>
+<p>We record the IP address the account was created from, and the last IP address the account was seen from with the time, for account security and abuse prevention. Only the owner can see this, in the admin panel. It is not shown to other users and not shared with anyone.</p>
 <h2>Keys</h2>
 <p>Every key is encrypted before it is stored, using a server-side secret (AES-256-GCM). It is never returned to the browser, never shown in full, and never written to logs. It is used only to run the generation you asked for.</p>
 <h2>Audio</h2>
@@ -577,8 +581,10 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
           ? (String(clone.sample_path).startsWith('/audio/') ? String(clone.sample_path) : '/audio/' + String(clone.sample_path))
           : null } : null,
       engine: providers.readiness(env, kk),
-      keys: await keysmod.listKeys(env, user.id),
+      /* key metadata is owner-only; an ordinary account only learns whether it has one */
+      keys: user.role === 'admin' ? await keysmod.listKeys(env, user.id) : [],
       hasKeys: !!(kk.gemini || kk.elevenlabs || kk.minimax),
+      keyOnboarded: !!Number(user.key_onboarded || 0),
       cloneEngine: await cloneEngine(env, kk),
       lang: user.lang || 'ar',
       settings: { engine: await getSetting(env, 'engine', providers.defaultEngine(env, kk)) }
