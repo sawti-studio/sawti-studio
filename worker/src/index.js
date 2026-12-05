@@ -422,8 +422,12 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       'أعد النص المضبوط فقط، بنفس علامات الأداء الموجودة بين الأقواس المربعة إن وجدت.',
       '', 'النص:', text
     ].filter(Boolean).join('\n');
-    const models = [env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash', 'gemini-2.5-flash'];
+    /* model names age out: Gemini retires dated ids for new keys (gemini-2.5-flash
+       now answers "no longer available to new users"), so the first attempt is the
+       moving alias and the rest are current fallbacks, not dated ids. */
+    const models = [env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
     let improved = '', lastErr = '', truncated = false;
+    const errs = [];
     /* a rewrite that comes back much shorter than the script, or that the model
        stopped mid-way, is not a rewrite: retry on the fallback model instead of
        handing the user half a script */
@@ -434,11 +438,12 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.7, maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 0 } }
-          })
+            generationConfig: { temperature: 0.7, maxOutputTokens: 4096 }
+          }),
+          signal: AbortSignal.timeout(25000)
         });
         const d = await r.json().catch(() => ({}));
-        if (!r.ok) { lastErr = (d.error && d.error.message) || ('HTTP ' + r.status); continue; }
+        if (!r.ok) { lastErr = (d.error && d.error.message) || ('HTTP ' + r.status); errs.push(model + ': ' + lastErr); continue; }
         const cand = (d.candidates || [])[0] || {};
         const out = ((cand.content && cand.content.parts) || []).map(x => x.text || '').join('').trim();
         if (!out) { lastErr = 'رد فارغ'; continue; }
@@ -447,11 +452,14 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
         }
         improved = out; truncated = false;
         break;
-      } catch (e) { lastErr = String(e.message || e); }
+      } catch (e) { lastErr = String(e.message || e); errs.push(model + ': ' + lastErr); }
     }
     if (!improved) {
       if (truncated) return json({ error: 'المحرّك رجّع نسخة ناقصة. جرّب تاني، أو قسّم النص لأجزاء أقصر.', code: 'enhance_truncated' }, 502);
-      return json({ error: 'ضبط النص مش شغال دلوقتي: ' + lastErr.slice(0, 160), code: 'enhance_failed' }, 502);
+      const quota = /quota|RESOURCE_EXHAUSTED|rate limit|429/i.test(errs.join(' '));
+      return json({ error: quota
+        ? 'حصة Gemini خلصت دلوقتي. جرّب تاني بعد شوية أو استخدم مفتاح تاني من الإعدادات.'
+        : 'ضبط النص مش شغال دلوقتي: ' + errs.slice(-2).join(' | ').slice(0, 200), code: quota ? 'enhance_quota' : 'enhance_failed' }, 502);
     }
     return json({ text: improved, original: text });
   }
@@ -476,6 +484,28 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
   /* Azure: status + the one-switch seeding of the 32 Arabic voices (owner only).
      Nothing is created until the owner's key is in the Worker secrets and
      `azure_enabled` is '1'. */
+  /* temporary diagnostic: which Gemini models this account's key can actually use */
+  if (path === '/api/admin/gemini/models' && method === 'GET') {
+    const user = await userFromRequest(env, req);
+    if (!user || user.role !== 'admin') return json({ error: 'غير مصرح' }, 403);
+    const kk = await keyringFor(env, user);
+    if (!kk.gemini) return json({ error: 'no key' }, 409);
+    const probe = url.searchParams.get('model');
+    if (probe) {
+      const pr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${probe}:generateContent?key=` + encodeURIComponent(kk.gemini), {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'قل: تم' }] }], generationConfig: { maxOutputTokens: 20 } })
+      });
+      const pd = await pr.json().catch(() => ({}));
+      return json({ model: probe, status: pr.status, err: pd.error ? pd.error.message : null, out: JSON.stringify(pd).slice(0, 400) });
+    }
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(kk.gemini));
+    const d = await r.json().catch(() => ({}));
+    const list = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map(m => ({ id: m.name.replace('models/', ''), display: m.displayName }));
+    return json({ status: r.status, count: list.length, models: list, err: d.error ? d.error.message : null });
+  }
+
   if (path === '/api/admin/azure' && method === 'GET') {
     const user = await userFromRequest(env, req);
     if (!user || user.role !== 'admin') return json({ error: 'غير مصرح' }, 403);
@@ -1030,7 +1060,11 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       for (const r of keyRows) {
         (byUser[r.user_id] = byUser[r.user_id] || {})[r.engine] = { ok: r.ok === null ? null : !!Number(r.ok), updatedAt: r.updated_at };
       }
-      return json({ you: clientIp(req), users: (rows.results || []).map(u => ({
+      /* prepare().all() already returns the row array; the old `.results` read
+         made this list empty for everyone, which is why a new account never
+         appeared in the admin panel. */
+      const list = (rows && rows.results) || rows || [];
+      return json({ you: clientIp(req), users: list.map(u => ({
         ...publicUser(u),
         blocked: !!u.blocked,
         createdAt: u.created_at,
@@ -1040,6 +1074,19 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
         generations: Number(u.gens) || 0,
         keys: byUser[u.id] || {}
       })) });
+    }
+    let md = m(/^\/api\/admin\/users\/([^/]+)$/);
+    if (md && method === 'DELETE') {
+      const target = await prep(env, 'SELECT id, email, role FROM users WHERE id = ?').get(md[1]);
+      if (!target) return json({ error: 'مستخدم غير موجود' }, 404);
+      if (target.role === 'admin') return json({ error: 'مش بنحذف حساب المالك' }, 400);
+      await prep(env, 'DELETE FROM sessions WHERE user_id = ?').run(target.id);
+      await prep(env, 'DELETE FROM user_keys WHERE user_id = ?').run(target.id);
+      await prep(env, 'DELETE FROM generations WHERE user_id = ?').run(target.id);
+      await prep(env, 'DELETE FROM clones WHERE user_id = ?').run(target.id);
+      await prep(env, 'DELETE FROM ref_audio WHERE user_id = ?').run(target.id);
+      await prep(env, 'DELETE FROM users WHERE id = ?').run(target.id);
+      return json({ ok: true, deleted: target.email });
     }
     let mm = m(/^\/api\/admin\/users\/([^/]+)$/);
     if (mm && method === 'PATCH') {

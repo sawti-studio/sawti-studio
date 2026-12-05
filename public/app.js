@@ -248,7 +248,14 @@ function renderChrome() {
       $('#quota-text').textContent = qq.unlimited ? '∞' : `${fmtNum(qq.chars.left)} / ${fmtNum(qq.chars.limit)}`;
       $('#quota-bar').style.width = qq.unlimited ? '100%' : Math.max(0, Math.min(100, qq.chars.limit ? (qq.chars.left / qq.chars.limit) * 100 : 0)) + '%';
       const ql = $('#quota-label');
-      if (ql) ql.textContent = isEn() ? 'Daily quota' : 'حصتك اليومية';
+      if (ql) ql.textContent = isEn() ? 'Characters today' : 'حروف النهارده';
+      const qt2 = $('#quota-text2'), qb2 = $('#quota-bar2'), ql2 = $('#quota-label2');
+      if (qt2 && qq.gens) {
+        qt2.textContent = qq.unlimited ? '∞' : `${fmtNum(qq.gens.left)} / ${fmtNum(qq.gens.limit)}`;
+        if (qb2) qb2.style.width = qq.unlimited ? '100%' : Math.max(0, Math.min(100, qq.gens.limit ? (qq.gens.left / qq.gens.limit) * 100 : 0)) + '%';
+        if (ql2) ql2.textContent = isEn() ? 'Videos today' : 'فيديوهات النهارده';
+        qt2.style.color = (!qq.unlimited && qq.gens.left <= 0) ? 'var(--gold)' : '';
+      }
     } else {
       q.hidden = true;
     }
@@ -926,6 +933,22 @@ async function generate() {
   const text = ((enhancedBox && enhancedBox.value.trim()) || $('#editor').value).trim();
   if (text.length < 2) return toast('اكتب نصاً أولاً', 'err');
   if (!state.selectedVoice) return toast('اختر صوتاً', 'err');
+  /* the daily quota is two counters, characters and generations: either one
+     running out stops the button, and the reason is said in Arabic */
+  const q = state.me && state.me.quota;
+  if (q && !q.unlimited) {
+    const n = [...text].length;
+    if (q.gens && q.gens.left <= 0) {
+      return toast(isEn()
+        ? `Daily generation limit reached: ${q.gens.limit} videos. It resets at 10:00 Cairo time.`
+        : `وصلت حد التوليدات اليومي: ${q.gens.limit} فيديوهات. يتجدد الرصيد الساعة 10:00 صباحاً بتوقيت القاهرة.`, 'err');
+    }
+    if (q.chars && q.chars.left < n) {
+      return toast(isEn()
+        ? `Not enough characters left: ${q.chars.left} of ${q.chars.limit}, and this text is ${n}.`
+        : `رصيد الحروف اليومي لا يكفي: متبقٍ ${q.chars.left} حرف من ${q.chars.limit}، والنص ${n} حرفاً.`, 'err');
+    }
+  }
   const btn = $('#generate');
   btn.disabled = true;
   btn.textContent = 'جارٍ التوليد…';
