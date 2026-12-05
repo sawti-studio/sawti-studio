@@ -28,6 +28,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS audio_files (
     id TEXT PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`,
+  `CREATE TABLE IF NOT EXISTS user_keys (
+    user_id TEXT NOT NULL, engine TEXT NOT NULL, enc TEXT NOT NULL, iv TEXT NOT NULL,
+    ok INTEGER, last_error TEXT, tested_at TEXT, updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, engine))`,
   `CREATE INDEX IF NOT EXISTS idx_generations_user ON generations(user_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`
 ];
@@ -72,15 +76,41 @@ export function id(prefix) {
 export function now() { return new Date().toISOString(); }
 
 let readyPromise = null;
+const SCHEMA_VERSION = 'v3';
+
+/* The Workers free plan allows 50 subrequests per invocation, and every Neon
+   statement is one subrequest. Schema work therefore runs once, guarded by a
+   version row, instead of on every cold start. */
+const ALTERS = [
+  "ALTER TABLE generations ADD COLUMN IF NOT EXISTS tags TEXT DEFAULT '[]'",
+  "ALTER TABLE users ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'ar'",
+  "ALTER TABLE tones ADD COLUMN IF NOT EXISTS name_en TEXT DEFAULT ''",
+  "ALTER TABLE tones ADD COLUMN IF NOT EXISTS description_en TEXT DEFAULT ''",
+  "ALTER TABLE voices ADD COLUMN IF NOT EXISTS gemini_voice_id TEXT DEFAULT ''",
+  "ALTER TABLE voices ADD COLUMN IF NOT EXISTS eleven_voice_id TEXT DEFAULT ''",
+  "ALTER TABLE voices ADD COLUMN IF NOT EXISTS minimax_voice_id TEXT DEFAULT ''",
+  "ALTER TABLE voices ADD COLUMN IF NOT EXISTS style_en TEXT DEFAULT ''"
+];
+
+const VOICE_MAP_SQL = `UPDATE voices AS v SET gemini_voice_id = m.g, style_en = COALESCE(NULLIF(v.style_en, ''), m.s)
+  FROM (VALUES ('Youssef','Orus','Strong documentary'),('Malek','Puck','Fast commercial'),('Rami','Schedar','Calm podcast'),
+    ('Layla','Sulafat','Warm storytelling'),('Faisal','Charon','Dignified narrator'),('Nour','Kore','Formal news'),
+    ('Sami','Fenrir','Emotional drama'),('Huda','Leda','Kids storytelling'),('Omar','Alnilam','Strong documentary'),
+    ('Zainab','Aoede','Close podcast'),('Kareem','Rasalgethi','Standard Arabic narrator'),('Salma','Callirrhoe','Calm standard Arabic'))
+  AS m(n, g, s)
+  WHERE v.is_library = 1 AND v.name = m.n AND COALESCE(v.gemini_voice_id, '') = ''`;
+
 export function ready(env) {
   const key = dbUrl(env);
   if (readyPromise && readyPromise.key === key) return readyPromise.promise;
   const promise = (async () => {
-    for (const stmt of SCHEMA) await q(env, stmt, []);
-    await q(env, "ALTER TABLE generations ADD COLUMN IF NOT EXISTS tags TEXT DEFAULT '[]'", []);
-    await q(env, "ALTER TABLE users ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'ar'", []);
-    await q(env, "ALTER TABLE tones ADD COLUMN IF NOT EXISTS name_en TEXT DEFAULT ''", []);
-    await q(env, "ALTER TABLE tones ADD COLUMN IF NOT EXISTS description_en TEXT DEFAULT ''", []);
+    const version = await getSetting(env, 'schema_version', '');
+    if (version !== SCHEMA_VERSION) {
+      for (const stmt of SCHEMA) await q(env, stmt, []);
+      for (const stmt of ALTERS) await q(env, stmt, []);
+      await q(env, VOICE_MAP_SQL, []);
+      await setSetting(env, 'schema_version', SCHEMA_VERSION);
+    }
     await seed(env);
   })().catch(err => { readyPromise = null; throw err; });
   readyPromise = { key, promise };
@@ -97,6 +127,7 @@ export async function setSetting(env, key, value) {
 }
 
 async function seed(env) {
+  if ((await getSetting(env, 'seeded', '')) === '1') return;
   const tones = await prepare(env, 'SELECT COUNT(*) c FROM tones').get();
   if (!Number(tones.c)) {
     const rows = [
@@ -116,10 +147,11 @@ async function seed(env) {
   if (!Number(voices.c)) {
     const list = (await import('./seed-voices.js')).default;
     for (const v of list) {
-      await prepare(env, `INSERT INTO voices(id,name,name_ar,dialect,gender,style,provider,provider_voice_id,sample_url,is_library,status,sort,created_at)
-                  VALUES(?,?,?,?,?,?,?,?,?,1,'active',?,?)`)
-        .run(id('v'), v.name, v.name_ar, v.dialect, v.gender, v.style || '', v.provider || 'demo', v.provider_voice_id, v.sample_url || '', v.sort || 100, now());
+      await prepare(env, `INSERT INTO voices(id,name,name_ar,dialect,gender,style,provider,provider_voice_id,sample_url,is_library,status,sort,gemini_voice_id,style_en,created_at)
+                  VALUES(?,?,?,?,?,?,?,?,?,1,'active',?,?,?,?)`)
+        .run(id('v'), v.name, v.name_ar, v.dialect, v.gender, v.style || '', v.provider || 'demo', v.provider_voice_id, v.sample_url || '', v.sort || 100, v.gemini_voice_id || '', v.style_en || '', now());
     }
   }
   if (!(await getSetting(env, 'engine'))) await setSetting(env, 'engine', env.ENGINE || 'demo');
+  await setSetting(env, 'seeded', '1');
 }

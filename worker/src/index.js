@@ -1,6 +1,7 @@
 /* Sawti Studio on Cloudflare Workers: same API, same schema, audio in Postgres. */
 import { prepare as prep, q, id, now, ready, getSetting, setSetting } from './db.js';
 import * as providers from './providers.js';
+import * as keysmod from './keys.js';
 import { publicTags, normalizeTags, segment, proposeTags, parseInline, TAG_BY_ID } from './tags.js';
 
 const MAX_TEXT = 3000;
@@ -72,11 +73,13 @@ const STYLE_EN = {
   'فصحى هادئة': 'Calm standard Arabic'
 };
 
-function voiceRow(v, owner) {
+function voiceRow(v, owner, engineHint) {
+  const engine = engineHint || v.provider;
   return {
     id: v.id, name: v.name, nameAr: v.name_ar, dialect: v.dialect, gender: v.gender, style: v.style,
-    styleEn: STYLE_EN[v.style] || v.style,
-    provider: v.provider, fallbackProvider: v.fallback_provider || '', fallbackVoiceId: v.fallback_voice_id || '',
+    styleEn: v.style_en || STYLE_EN[v.style] || v.style,
+    provider: engine, ownProvider: v.provider, fallbackProvider: v.fallback_provider || '', fallbackVoiceId: v.fallback_voice_id || '',
+    geminiVoiceId: v.gemini_voice_id || '',
     sampleUrl: v.sample_url, mine: !!owner && v.owner_id === owner, library: !!v.is_library
   };
 }
@@ -133,19 +136,78 @@ async function promoteIfOwner(env, user) {
   return user;
 }
 
+/* Daily quota window: resets 10:00 Africa/Cairo (UTC+2) = 08:00 UTC, the same
+   moment the free Gemini key's request quota refills. */
+const QUOTA_GENS = 10;
+const QUOTA_CHARS = 10000;
+const QUOTA_SHIFT_MS = 8 * 3600 * 1000;
+function quotaWindow() {
+  const day = new Date(Date.now() - QUOTA_SHIFT_MS).toISOString().slice(0, 10);
+  const start = new Date(Date.parse(day + 'T00:00:00.000Z') + QUOTA_SHIFT_MS);
+  return { day, start: start.toISOString(), reset: new Date(start.getTime() + 86400000).toISOString() };
+}
+async function usageToday(env, user) {
+  const w = quotaWindow();
+  const row = await prep(env,
+    "SELECT COALESCE(SUM(chars),0) AS chars, COUNT(*) AS gens, COALESCE(SUM(CASE WHEN provider = 'gemini' THEN 1 ELSE 0 END),0) AS gem FROM generations WHERE user_id = ? AND status = 'ok' AND created_at >= ?")
+    .get(user.id, w.start);
+  return { day: w.day, start: w.start, reset: w.reset, chars: Number(row.chars) || 0, gens: Number(row.gens) || 0, gem: Number(row.gem) || 0 };
+}
+function quotaFor(user, u) {
+  const admin = user.role === 'admin';
+  return {
+    day: u.day,
+    resetAt: u.reset,
+    unlimited: admin,
+    chars: { used: u.chars, limit: admin ? 0 : QUOTA_CHARS, left: admin ? null : Math.max(0, QUOTA_CHARS - u.chars) },
+    gens: { used: u.gens, limit: admin ? 0 : QUOTA_GENS, left: admin ? null : Math.max(0, QUOTA_GENS - u.gens) },
+    gemini: { used: u.gem, limit: 10, left: Math.max(0, 10 - u.gem) }
+  };
+}
 async function charsUsedToday(env, userId) {
-  const start = new Date(); start.setUTCHours(0, 0, 0, 0);
   const row = await prep(env, 'SELECT COALESCE(SUM(chars),0) c FROM generations WHERE user_id = ? AND status = ? AND created_at >= ?')
-    .get(userId, 'ok', start.toISOString());
+    .get(userId, 'ok', quotaWindow().start);
   return Number(row.c) || 0;
 }
-async function cloneEngine(env) {
-  const k = providers.keys(env);
+function randomToken(bytes = 16) {
+  const b = crypto.getRandomValues(new Uint8Array(bytes));
+  return b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodeJwt(token) {
+  const part = String(token).split('.')[1] || '';
+  const b64str = part.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = b64str + '='.repeat((4 - (b64str.length % 4)) % 4);
+  return JSON.parse(new TextDecoder().decode(unb64(padded)));
+}
+const GOOGLE_REDIRECT = 'https://sawti-studio.0exjcf.workers.dev/api/auth/google/callback';
+async function googleConfig(env) {
+  const clientId = await getSetting(env, 'google_client_id_plain', '');
+  const raw = await getSetting(env, 'google_client_secret', '');
+  let clientSecret = '';
+  if (raw) {
+    try { const s = JSON.parse(raw); clientSecret = await keysmod.open(env, s.enc, s.iv); } catch { clientSecret = ''; }
+  }
+  return { clientId: clientId || '', clientSecret };
+}
+
+async function cloneEngine(env, kk) {
+  const k = providers.keys(env, kk);
   const configured = await getSetting(env, 'clone_engine', 'auto');
   if (configured !== 'auto') return configured;
   if (k.elevenlabs) return 'elevenlabs';
   if (k.minimax) return 'minimax';
   return 'demo';
+}
+
+/* The account's own keys; the server keys are a fallback for the admin only. */
+async function keyringFor(env, user) {
+  if (!user) return { gemini: '', elevenlabs: '', minimax: '' };
+  const kk = await keysmod.keyring(env, user.id);
+  if (user.role === 'admin') {
+    const server = providers.envKeys(env);
+    for (const e of ['gemini', 'elevenlabs', 'minimax']) if (!kk[e] && server[e]) kk[e] = server[e];
+  }
+  return kk;
 }
 async function ownsVoice(env, user, voiceId) {
   const v = await prep(env, 'SELECT * FROM voices WHERE id = ? AND status = ?').get(voiceId, 'active');
@@ -175,6 +237,52 @@ function audioDuration(bytes) {
   } catch { return null; }
 }
 
+
+const PRIVACY_AR = `
+<h2>ما نحفظه</h2>
+<p>بريد حسابك واسمه كما يصل من Google، ومفاتيح محركات الصوت التي تضيفها أنت، والصوت الذي تولده ويظهر في سجلك.</p>
+<h2>المفاتيح</h2>
+<p>كل مفتاح يُشفَّر قبل تخزينه بمفتاح سري على الخادم (AES-256-GCM). لا يُعاد إلى المتصفح ولا يُعرض كاملاً ولا يُكتب في السجلات. نستخدمه فقط لتنفيذ التوليد الذي تطلبه أنت.</p>
+<h2>الصوت</h2>
+<p>يبقى في سجلك حتى تحذفه أنت. لا نستخدمه لتدريب نماذج ولا نشاركه مع أي طرف.</p>
+<h2>الاستخدام والدفع</h2>
+<p>كل مستخدم يستخدم مفتاحه الخاص، وحدود الاستخدام والفاتورة تقع على حسابه عند مزوّد المحرك. لا نبيع بياناتك ولا نشاركها لأغراض تسويقية.</p>
+<h2>الحذف</h2>
+<p>لحذف حسابك وكل ما فيه اكتب إلى nodamohand1@gmail.com من نفس بريد الحساب.</p>`;
+const PRIVACY_EN = `
+<h2>What we store</h2>
+<p>Your account email and name as they arrive from Google, the voice-engine keys you add, and the audio you generate, which appears in your history.</p>
+<h2>Keys</h2>
+<p>Every key is encrypted before it is stored, using a server-side secret (AES-256-GCM). It is never returned to the browser, never shown in full, and never written to logs. It is used only to run the generation you asked for.</p>
+<h2>Audio</h2>
+<p>Your audio stays in your history until you delete it. We do not use it to train models and do not share it with third parties.</p>
+<h2>Usage and payment</h2>
+<p>Each user brings their own key, so usage limits and billing sit on that user's own provider account. We do not sell your data or share it for marketing.</p>
+<h2>Deletion</h2>
+<p>To delete your account and everything in it, write to nodamohand1@gmail.com from the same address.</p>`;
+const TERMS_AR = `
+<h2>الخدمة</h2>
+<p>صوتي ستوديو يحوّل النص إلى تعليق صوتي بأصوات جاهزة أو بصوتك المستنسخ. التوليد يعمل بمفتاح المحرك الذي تضيفه أنت، وأنت المسؤول عن حدود حسابك عند المزوّد.</p>
+<h2>الاستنساخ</h2>
+<p>لا تستنسخ إلا صوتك أو صوتاً لديك إذن صريح من صاحبه. مطلوب تسجيل الموافقة بصوت صاحب الصوت قبل الاستنساخ.</p>
+<h2>المحتوى</h2>
+<p>أنت مسؤول عن النص الذي تولده وعن استخدامك للصوت الناتج. لا تستخدم الخدمة في انتحال شخصية أو محتوى مضلل أو مخالف للقانون.</p>
+<h2>التوفر</h2>
+<p>الخدمة تعتمد على مزوّدي المحركات، وقد تتوقف أو تتغير حدودهم. نبذل جهدنا لإبقائها تعمل، ولا نضمن استمرار أي محرك بعينه.</p>
+<h2>الحساب</h2>
+<p>يمكن إيقاف أي حساب يسيء الاستخدام. تحذف حسابك وقتما تشاء كما هو موضح في سياسة الخصوصية.</p>`;
+const TERMS_EN = `
+<h2>The service</h2>
+<p>Sawti Studio turns text into voice-over with ready-made voices or your own cloned voice. Generation runs on the engine key you add, and you are responsible for your limits with that provider.</p>
+<h2>Cloning</h2>
+<p>Clone only your own voice, or a voice you have explicit permission to use. A consent recording in the voice owner's own voice is required before cloning.</p>
+<h2>Content</h2>
+<p>You are responsible for the text you generate and how you use the resulting audio. Do not use the service for impersonation, misleading content, or anything unlawful.</p>
+<h2>Availability</h2>
+<p>The service depends on engine providers, whose availability and limits can change. We work to keep it running and do not guarantee any single engine.</p>
+<h2>Accounts</h2>
+<p>Accounts that abuse the service can be suspended. You can delete your account at any time, as described in the privacy policy.</p>`;
+
 /* ---------------- router ---------------- */
 async function route(env, req) {
   const url = new URL(req.url);
@@ -184,19 +292,40 @@ async function route(env, req) {
 
   if (path === '/api/health') return json({ ok: true, store: 'postgres', runtime: 'workers' });
 
+  if (path === '/privacy' || path === '/terms') {
+    const isPriv = path === '/privacy';
+    const title = isPriv ? 'سياسة الخصوصية — صوتي ستوديو' : 'شروط الاستخدام — صوتي ستوديو';
+    return new Response(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{margin:0;background:#0B0E1D;color:#F5F1EA;font-family:system-ui,'Tajawal',sans-serif;line-height:1.85}
+.wrap{max-width:760px;margin:0 auto;padding:48px 22px 80px}h1{font-size:26px;margin:0 0 6px;color:#D4A853}
+h2{font-size:17px;margin:26px 0 6px;color:#D4A853}p,li{color:#c9c2b4;font-size:15px}
+a{color:#B388FF}hr{border:0;border-top:1px solid rgba(168,134,58,.28);margin:40px 0}
+.en{direction:ltr;text-align:left}</style></head>
+<body><div class="wrap"><h1>${title}</h1>
+<p><a href="/">صوتي ستوديو</a> · <a href="${isPriv ? '/terms' : '/privacy'}">${isPriv ? 'شروط الاستخدام' : 'سياسة الخصوصية'}</a></p>
+${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TERMS_EN}</div></div></body></html>`,
+      { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600' } });
+  }
+
   /* me */
   if (path === '/api/me' && method === 'GET') {
     const user = await userFromRequest(env, req);
-    if (!user) return json({ user: null, engine: providers.readiness(env), cloneEngine: await cloneEngine(env), defaultEngine: providers.defaultEngine(env), demo: true });
+    if (!user) return json({ user: null, engine: providers.readiness(env), keys: keysmod.ENGINES.map(engine => ({ engine, exists: false })), cloneEngine: 'demo', defaultEngine: 'demo', demo: true });
+    const kk = await keyringFor(env, user);
+    const uq = await usageToday(env, user);
     const clone = await prep(env, 'SELECT c.*, v.name_ar, v.name FROM clones c JOIN voices v ON v.id = c.voice_id WHERE c.user_id = ?').get(user.id);
     return json({
       user: publicUser(user),
-      used: await charsUsedToday(env, user.id),
+      used: uq.chars,
+      quota: quotaFor(user, uq),
       clone: clone ? { id: clone.id, name: clone.name_ar || clone.name, provider: clone.provider, createdAt: clone.created_at } : null,
-      engine: providers.readiness(env),
-      cloneEngine: await cloneEngine(env),
+      engine: providers.readiness(env, kk),
+      keys: await keysmod.listKeys(env, user.id),
+      hasKeys: !!(kk.gemini || kk.elevenlabs || kk.minimax),
+      cloneEngine: await cloneEngine(env, kk),
       lang: user.lang || 'ar',
-      settings: { engine: await getSetting(env, 'engine', providers.defaultEngine(env)) }
+      settings: { engine: await getSetting(env, 'engine', providers.defaultEngine(env, kk)) }
     });
   }
 
@@ -209,12 +338,166 @@ async function route(env, req) {
     return json({ ok: true, lang });
   }
 
+  /* One-time bridge: a key read inside the browser is posted straight here, so
+     it never passes through a chat, a log or a file. Gated by INGEST_TOKEN and
+     removed again right after the keys are in. */
+  if (path === '/api/_ingest' && method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, x-ingest-token' } });
+  }
+  if (path === '/api/_ingest' && method === 'POST') {
+    const token = req.headers.get('x-ingest-token') || '';
+    if (!env.INGEST_TOKEN || token !== env.INGEST_TOKEN) return json({ error: 'forbidden' }, 403, { 'access-control-allow-origin': '*' });
+    const raw = await req.text().catch(() => '{}');
+    let body = {};
+    try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
+    if (body.setting) {
+      const name = String(body.setting);
+      if (!/^[a-z0-9_]{3,40}$/.test(name)) return json({ error: 'bad setting' }, 400, { 'access-control-allow-origin': '*' });
+      const value = String(body.value || '').trim();
+      if (!value || value.length > 500) return json({ error: 'bad value' }, 400, { 'access-control-allow-origin': '*' });
+      if (name === 'google_client_id_plain') {
+        await setSetting(env, name, value);
+        return json({ ok: true, setting: name, sealed: false, len: value.length }, 200, { 'access-control-allow-origin': '*' });
+      }
+      const sealed = await keysmod.seal(env, value);
+      await setSetting(env, name, JSON.stringify(sealed));
+      return json({ ok: true, setting: name, sealed: true, len: value.length }, 200, { 'access-control-allow-origin': '*' });
+    }
+    const engine = String(body.engine || '');
+    if (!keysmod.ENGINES.includes(engine)) return json({ error: 'unknown engine' }, 400);
+    const key = keysmod.cleanKey(body.key);
+    if (key.length < 12) return json({ error: 'key too short' }, 400);
+    const email = String(body.email || '').toLowerCase();
+    const row = email ? await prep(env, 'SELECT id FROM users WHERE email = ?').get(email) : null;
+    const ownerId = row ? row.id : (email ? 'email:' + email : '');
+    if (!ownerId) return json({ error: 'no owner' }, 400);
+    const test = await keysmod.testKey(engine, key);
+    await keysmod.saveKey(env, ownerId, engine, key);
+    await keysmod.markTest(env, ownerId, engine, test.ok, test.detail);
+    return json({ ok: true, ownerId, engine, test: { ok: test.ok, detail: test.detail } }, 200, { 'access-control-allow-origin': '*' });
+  }
+
+  /* per-user engine keys */
+  if (path === '/api/me/keys' && method === 'GET') {
+    const user = await userFromRequest(env, req);
+    if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    return json({ keys: await keysmod.listKeys(env, user.id), engines: keysmod.ENGINES });
+  }
+  if (path === '/api/me/keys/test' && method === 'POST') {
+    const user = await userFromRequest(env, req);
+    if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    const body = await req.json().catch(() => ({}));
+    const engine = String(body.engine || '');
+    if (!keysmod.ENGINES.includes(engine)) return json({ error: 'محرك غير معروف' }, 400);
+    let key = keysmod.cleanKey(body.key);
+    const fromForm = !!key;
+    if (!key) {
+      const kk = await keysmod.keyring(env, user.id);
+      key = kk[engine] || '';
+      if (!key) return json({ error: 'لا يوجد مفتاح محفوظ لهذا المحرك', code: 'no_key' }, 404);
+    }
+    const result = await keysmod.testKey(engine, key);
+    if (!fromForm) await keysmod.markTest(env, user.id, engine, result.ok, result.detail);
+    return json(result);
+  }
+  if (path === '/api/me/keys' && method === 'POST') {
+    const user = await userFromRequest(env, req);
+    if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    const body = await req.json().catch(() => ({}));
+    const engine = String(body.engine || '');
+    if (!keysmod.ENGINES.includes(engine)) return json({ error: 'محرك غير معروف' }, 400);
+    const key = keysmod.cleanKey(body.key);
+    if (key.length < 12) return json({ error: 'المفتاح قصير جدًا، تأكد أنك نسخته كاملًا', code: 'key_short' }, 400);
+    if (key.length > 400) return json({ error: 'المفتاح أطول من المتوقع', code: 'key_long' }, 400);
+    const test = await keysmod.testKey(engine, key);
+    if (!test.ok) return json({ error: 'المفتاح لم يعمل: ' + test.detail, code: 'key_invalid', detail: test.detail, status: test.status }, 400);
+    await keysmod.saveKey(env, user.id, engine, key);
+    await keysmod.markTest(env, user.id, engine, true, test.detail);
+    return json({ ok: true, engine, test });
+  }
+  if (path.startsWith('/api/me/keys/') && method === 'DELETE') {
+    const user = await userFromRequest(env, req);
+    if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    const engine = path.slice('/api/me/keys/'.length);
+    if (!keysmod.ENGINES.includes(engine)) return json({ error: 'محرك غير معروف' }, 400);
+    await keysmod.deleteKey(env, user.id, engine);
+    return json({ ok: true, engine });
+  }
+
+  /* Google sign-in: openid, email and profile only. */
+  if (path === '/api/auth/google/start' && method === 'GET') {
+    const cfg = await googleConfig(env);
+    if (!cfg.clientId) return json({ error: 'Google sign-in غير مهيأ بعد' }, 500);
+    const state = randomToken(16);
+    const params = new URLSearchParams({
+      client_id: cfg.clientId,
+      redirect_uri: GOOGLE_REDIRECT,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      access_type: 'online',
+      prompt: 'select_account'
+    });
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString(),
+        'set-cookie': `sawti_oauth=${state}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=600`
+      }
+    });
+  }
+  if (path === '/api/auth/google/callback' && method === 'GET') {
+    const url = new URL(req.url);
+    const code = url.searchParams.get('code') || '';
+    const state = url.searchParams.get('state') || '';
+    const expected = cookies(req).sawti_oauth || '';
+    const back = (q) => new Response(null, { status: 302, headers: { location: '/' + (q || ''), 'set-cookie': 'sawti_oauth=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0' } });
+    if (!code) return back('?google=cancelled');
+    if (!expected || state !== expected) return back('?google=state');
+    try {
+      const cfg = await googleConfig(env);
+      const res = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code, client_id: cfg.clientId, client_secret: cfg.clientSecret,
+          redirect_uri: GOOGLE_REDIRECT, grant_type: 'authorization_code'
+        }).toString()
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.id_token) return back('?google=token');
+      const claims = decodeJwt(data.id_token);
+      const email = String(claims.email || '').toLowerCase();
+      const verified = claims.email_verified === true || claims.email_verified === 'true';
+      if (!email || !verified) return back('?google=email');
+      let user = await getUserByEmail(env, email);
+      if (!user) {
+        const created = await createUser(env, { email, name: claims.name || email.split('@')[0], password: randomToken(24), lang: 'ar' });
+        user = created;
+      }
+      await promoteIfOwner(env, user);
+      user = await getUserByEmail(env, email);
+      await prep(env, 'UPDATE user_keys SET user_id = ? WHERE user_id = ?').run(user.id, 'email:' + email);
+      const token = await startSession(env, user.id);
+      const hasKeys = await prep(env, 'SELECT 1 AS x FROM user_keys WHERE user_id = ? LIMIT 1').get(user.id);
+      const h = new Headers();
+      h.set('location', '/?google=ok#/studio');
+      h.append('set-cookie', sessionCookie(token));
+      h.append('set-cookie', 'sawti_oauth=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0');
+      return new Response(null, { status: 302, headers: h });
+    } catch (e) {
+      return back('?google=error');
+    }
+  }
+
   /* auth */
   if (path === '/api/auth/signup' && method === 'POST') {
     try {
       const body = await req.json().catch(() => ({}));
       const created = await createUser(env, body);
       const user = await promoteIfOwner(env, created);
+      /* A key added for this address before the account existed now belongs to it. */
+      await prep(env, 'UPDATE user_keys SET user_id = ? WHERE user_id = ?').run(user.id, 'email:' + String(user.email || '').toLowerCase());
       const token = await startSession(env, user.id);
       return json({ user: publicUser(user) }, 200, { 'set-cookie': sessionCookie(token) });
     } catch (e) { return json({ error: e.message }, 400); }
@@ -259,7 +542,11 @@ async function route(env, req) {
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
     const rows = await prep(env, "SELECT * FROM voices WHERE status = 'active' AND (is_library = 1 OR owner_id = ?) ORDER BY is_library DESC, sort ASC, name_ar ASC").all(user.id);
-    return json({ voices: rows.map(v => voiceRow(v, user.id)) });
+    const kk = await keyringFor(env, user);
+    return json({
+      voices: rows.map(v => voiceRow(v, user.id, (providers.enginePlan(env, v, kk)[0]) || 'demo')),
+      engines: providers.availableEngines(env, kk)
+    });
   }
   if (path === '/api/tones' && method === 'GET') {
     const user = await userFromRequest(env, req);
@@ -281,13 +568,34 @@ async function route(env, req) {
     const clean = parsed.clean;
     if (clean.trim().length < 2) return json({ error: 'اكتب نصاً أولاً' }, 400);
     if ([...clean].length > MAX_TEXT) return json({ error: `أقصى طول للنص ${MAX_TEXT} حرف` }, 400);
-    const used = await charsUsedToday(env, user.id);
-    const limit = user.daily_chars;
-    if (used + clean.length > limit) {
-      return json({ error: `انتهت حصتك اليومية (${limit} حرف). المتبقي: ${Math.max(0, limit - used)}` }, 429);
+    const u = await usageToday(env, user);
+    const charCount = [...clean].length;
+    if (user.role !== 'admin') {
+      if (u.gens >= QUOTA_GENS) {
+        return json({
+          error: `وصلت حد التوليدات اليومي: ${QUOTA_GENS} توليدات. يتجدد الرصيد الساعة 10:00 صباحاً بتوقيت القاهرة.`,
+          code: 'gen_limit', resetAt: u.reset, quota: quotaFor(user, u)
+        }, 429);
+      }
+      if (u.chars + charCount > QUOTA_CHARS) {
+        return json({
+          error: `رصيد الحروف اليومي لا يكفي: متبقٍ ${Math.max(0, QUOTA_CHARS - u.chars)} حرف من ${QUOTA_CHARS}، والنص ${charCount} حرفاً. يتجدد الرصيد الساعة 10:00 صباحاً بتوقيت القاهرة.`,
+          code: 'char_limit', resetAt: u.reset, quota: quotaFor(user, u)
+        }, 429);
+      }
     }
     const voice = await ownsVoice(env, user, body.voiceId);
     if (!voice) return json({ error: 'اختر صوتاً من المكتبة أو صوتك المستنسخ' }, 400);
+    const kk = await keyringFor(env, user);
+    if (!kk.gemini && !kk.elevenlabs && !kk.minimax) {
+      return json({ error: 'أضف مفتاح محرك من الإعدادات أولًا، وبعدها يعمل التوليد.', code: 'no_key' }, 409);
+    }
+    if (kk.gemini && !kk.elevenlabs && !kk.minimax && u.gem >= 10) {
+      return json({
+        error: `انتهى حد طلبات Gemini المجاني لهذا اليوم (10 طلبات). يتجدد الساعة 10:00 صباحاً بتوقيت القاهرة. أضف مفتاح ElevenLabs أو MiniMax من الإعدادات للتوليد الآن.`,
+        code: 'req_limit', resetAt: u.reset, quota: quotaFor(user, u)
+      }, 429);
+    }
     const tone = body.toneId ? await prep(env, 'SELECT * FROM tones WHERE id = ?').get(body.toneId) : null;
     const appliedTags = normalizeTags([
       ...parsed.tags.map(t => ({ tagId: t.tagId, position: t.position })),
@@ -297,7 +605,7 @@ async function route(env, req) {
     const started = Date.now();
     const gid = id('g');
     try {
-      const out = await providers.synthesizeTagged(env, { voice, segments: parts, tone });
+      const out = await providers.synthesizeTagged(env, { voice, segments: parts, tone, kk });
       const ext = out.contentType.includes('mpeg') ? 'mp3' : 'wav';
       const file = `${gid}.${ext}`;
       await prep(env, 'INSERT INTO audio_files(id,mime,data,created_at) VALUES(?,?,?,?)').run(file, out.contentType, providers.bytesToB64(out.bytes), now());
@@ -317,6 +625,16 @@ async function route(env, req) {
       await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,status,error,tags,created_at)
                   VALUES(?,?,?,?,?,?,?,?,'error',?,?,?)`)
         .run(gid, user.id, voice.id, voice.name_ar, parsed.raw, [...clean].length, tone ? tone.id : null, voice.provider, String(e.message).slice(0, 400), JSON.stringify(appliedTags), now());
+      if (e.code === 'provider_limit') {
+        const label = e.provider === 'gemini' ? 'Gemini' : e.provider === 'elevenlabs' ? 'ElevenLabs' : 'MiniMax';
+        return json({ error: 'وصلت لحد ' + label + ' لهذا الحساب. ' + (e.detail || ''), code: 'provider_limit', provider: e.provider, detail: e.detail || '' }, 429);
+      }
+      if (e.code === 'provider_auth') {
+        return json({ error: 'المفتاح مرفوض من المحرك. حدّثه من الإعدادات.', code: 'provider_auth', provider: e.provider, detail: e.detail || '' }, 402);
+      }
+      if (e.code === 'voice_engine') {
+        return json({ error: 'هذا الصوت لا يعمل بالمفاتيح المضافة. أضف مفتاح Gemini أو اختر صوتك المستنسخ.', code: 'voice_engine' }, 409);
+      }
       return json({ error: e.message }, 502);
     }
   }
@@ -347,20 +665,21 @@ async function route(env, req) {
       const file = form.get('sample');
       if (!file || typeof file === 'string') return json({ error: 'ارفع ملفاً صوتياً (wav أو mp3)' }, 400);
       if (file.size > 20 * 1024 * 1024) return json({ error: 'الملف أكبر من 20 ميجابايت' }, 413);
-      const engine = await cloneEngine(env);
+      const engine = await cloneEngine(env, await keyringFor(env, user));
       if (engine === 'demo') return json({ error: 'الاستنساخ يحتاج مفتاح ElevenLabs أو MiniMax. أضفه من لوحة التحكم أولاً.' }, 400);
       const bytes = new Uint8Array(await file.arrayBuffer());
       const seconds = audioDuration(bytes);
       if (seconds === null) return json({ error: 'الملف ليس صوتاً صالحاً. ارفع WAV أو MP3.' }, 400);
       if (seconds < 10 || seconds > 300) return json({ error: `مدة العينة ${seconds.toFixed(1)} ثانية. المطلوب من 10 ثوانٍ إلى 5 دقائق.` }, 400);
       const voiceName = String(form.get('name') || user.name || 'صوتي').slice(0, 60);
-      const result = await providers.cloneVoice(env, { bytes, filename: file.name || 'sample.wav', name: voiceName, engine });
+      const kk = await keyringFor(env, user);
+      const result = await providers.cloneVoice(env, { bytes, filename: file.name || 'sample.wav', name: voiceName, engine, kk });
       let fallback = { provider: '', providerVoiceId: '' };
-      const k = providers.keys(env);
+      const k = providers.keys(env, kk);
       const other = engine === 'elevenlabs' ? 'minimax' : engine === 'minimax' ? 'elevenlabs' : null;
       if (other && k[other] && (await getSetting(env, 'double_clone', '1')) === '1') {
         try {
-          const second = await providers.cloneVoice(env, { bytes, filename: file.name || 'sample.wav', name: voiceName, engine: other });
+          const second = await providers.cloneVoice(env, { bytes, filename: file.name || 'sample.wav', name: voiceName, engine: other, kk });
           fallback = { provider: second.provider, providerVoiceId: second.providerVoiceId };
         } catch (e) { /* fallback clone is best effort */ }
       }
@@ -413,7 +732,12 @@ async function route(env, req) {
     }
     if (path === '/api/admin/users' && method === 'GET') {
       const rows = await prep(env, 'SELECT * FROM users ORDER BY created_at DESC').all();
-      return json({ users: rows.map(u => ({ ...publicUser(u), blocked: !!u.blocked, createdAt: u.created_at })) });
+      const keyRows = await prep(env, 'SELECT user_id, engine, ok, updated_at FROM user_keys').all();
+      const byUser = {};
+      for (const r of keyRows) {
+        (byUser[r.user_id] = byUser[r.user_id] || {})[r.engine] = { ok: r.ok === null ? null : !!Number(r.ok), updatedAt: r.updated_at };
+      }
+      return json({ users: rows.map(u => ({ ...publicUser(u), blocked: !!u.blocked, createdAt: u.created_at, keys: byUser[u.id] || {} })) });
     }
     let mm = m(/^\/api\/admin\/users\/([^/]+)$/);
     if (mm && method === 'PATCH') {
@@ -559,7 +883,7 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
-      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/audio/')) {
+      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/audio/') || url.pathname === '/privacy' || url.pathname === '/terms') {
         await ready(env);
         const res = await route(env, req);
         if (res) return res;

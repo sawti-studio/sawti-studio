@@ -47,6 +47,8 @@ async function api(path, opts = {}) {
     if (res.status === 401) openAuth('login');
     const err = new Error(data.error || `خطأ ${res.status}`);
     err.status = res.status;
+    err.code = data.code || '';
+    err.detail = data.detail || '';
     throw err;
   }
   return data;
@@ -56,6 +58,8 @@ async function api(path, opts = {}) {
 let authMode = 'login';
 function openAuth(mode = 'login') {
   authMode = mode;
+  const gb = document.getElementById('google-btn');
+  if (gb) gb.onclick = () => { location.href = '/api/auth/google/start'; };
   $('#auth-modal').hidden = false;
   $('#auth-title').textContent = mode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب';
   $('#auth-sub').textContent = mode === 'login' ? 'ادخل إلى استوديوك الصوتي' : 'حساب واحد، صوت واحد مستنسخ';
@@ -135,8 +139,63 @@ async function boot() {
   }
   renderChrome();
   route();
+  if (state.me?.user && state.me.hasKeys === false && !sessionStorage.getItem('sawti_key_gate_done')) {
+    sessionStorage.setItem('sawti_key_gate_done', '1');
+    openKeyGate();
+  }
 }
 
+function fmtNum(n) { return Number(n || 0).toLocaleString('en-US'); }
+function resetIn(iso) {
+  const ms = Math.max(0, new Date(iso).getTime() - Date.now());
+  const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+  if (isEn()) return `${h}h ${m}m`;
+  return `${h}س ${m}د`;
+}
+function quotaMenuHtml() {
+  const u = state.me?.user, q = state.me?.quota;
+  if (!u || !q) return '';
+  const unlim = q.unlimited;
+  const charsLeft = unlim ? '∞' : `${fmtNum(q.chars.left)} / ${fmtNum(q.chars.limit)}`;
+  const pct = unlim ? 100 : (q.chars.limit ? Math.max(0, Math.min(100, (q.chars.left / q.chars.limit) * 100)) : 0);
+  return `
+    <div class="um-head">
+      <div class="avatar">${esc((u.name || '?').trim().charAt(0))}</div>
+      <div><b>${esc(u.name)}</b><small dir="ltr">${esc(u.email)}</small></div>
+    </div>
+    <div class="um-quota">
+      <div class="um-quota-head">
+        <span class="um-title"><i class="dot"></i>${isEn() ? 'Daily quota balance' : 'رصيد الكوتا اليومي'}</span>
+        <span class="um-pill ${unlim ? 'unlim' : 'on'}">${unlim ? (isEn() ? 'Unlimited' : 'غير محدود') : (isEn() ? 'Active' : 'نشط')}</span>
+      </div>
+      <div class="um-row"><span>${isEn() ? 'Character balance' : 'الرصيد المتاح (حرف)'}</span><b class="mono">${charsLeft}</b></div>
+      <div class="bar um-bar"><span style="width:${pct}%"></span></div>
+      ${q.gemini.left <= 3 ? `<div class="um-row um-sub warn"><span>${isEn() ? 'Gemini requests left' : 'طلبات Gemini المتبقية'}</span><b class="mono">${q.gemini.left} / ${q.gemini.limit}</b></div>` : ''}
+      <div class="um-row um-sub"><span>${isEn() ? 'Daily reset' : 'التجديد اليومي'}</span><b class="mono" id="um-reset">${isEn() ? 'in ' : 'بعد '}${resetIn(q.resetAt)}</b></div>
+    </div>
+    <div class="um-links">
+      <a href="#/settings" class="um-link">${isEn() ? 'Studio and account settings' : 'إعدادات الاستوديو والحساب'}</a>
+      ${u.role === 'admin' ? `<a href="#/admin" class="um-link">${isEn() ? 'Admin panel' : 'لوحة التحكم'}</a>` : ''}
+      <button class="um-link danger" id="um-logout">${isEn() ? 'Sign out' : 'تسجيل الخروج'}</button>
+    </div>`;
+}
+function renderUserMenu() {
+  const menu = $('#user-menu');
+  if (!menu) return;
+  const u = state.me?.user;
+  if (!u) { menu.hidden = true; menu.innerHTML = ''; return; }
+  menu.innerHTML = quotaMenuHtml();
+  const out = $('#um-logout');
+  if (out) out.onclick = logout;
+  menu.querySelectorAll('a').forEach(a => a.addEventListener('click', () => { menu.hidden = true; }));
+  clearInterval(window.__umTimer);
+  window.__umTimer = setInterval(() => {
+    const el = document.getElementById('um-reset');
+    const q = state.me?.quota;
+    if (!el || !q) return clearInterval(window.__umTimer);
+    el.textContent = (isEn() ? 'in ' : 'بعد ') + resetIn(q.resetAt);
+  }, 30000);
+}
 function renderChrome() {
   const u = state.me?.user;
   const brand = document.querySelector('.brand strong');
@@ -149,11 +208,22 @@ function renderChrome() {
       <div class="user-meta"><b>${esc(u.name)}</b><small>${u.role === 'admin' ? 'مالك المنصة' : 'حساب مستخدم'}</small></div>
       <button class="btn ghost" id="logout-btn" title="خروج">خروج</button>`;
     $('#logout-btn').onclick = logout;
+    box.classList.add('clickable');
+    box.onclick = e => {
+      if (e.target.closest('#logout-btn')) return;
+      const menu = $('#user-menu');
+      menu.hidden = !menu.hidden;
+    };
     const q = $('#quota-box');
-    q.hidden = false;
-    const used = state.me.used || 0, limit = u.dailyChars || 0;
-    $('#quota-text').textContent = `${used} / ${limit}`;
-    $('#quota-bar').style.width = Math.min(100, limit ? (used / limit) * 100 : 0) + '%';
+    const qq = state.me.quota;
+    if (qq) {
+      q.hidden = false;
+      $('#quota-text').textContent = qq.unlimited ? '∞' : `${fmtNum(qq.chars.left)} / ${fmtNum(qq.chars.limit)}`;
+      $('#quota-bar').style.width = qq.unlimited ? '100%' : Math.max(0, Math.min(100, qq.chars.limit ? (qq.chars.left / qq.chars.limit) * 100 : 0)) + '%';
+    } else {
+      q.hidden = true;
+    }
+    renderUserMenu();
   } else {
     box.innerHTML = `<button class="btn primary wide" id="login-btn">دخول / حساب جديد</button>`;
     $('#login-btn').onclick = () => openAuth('login');
@@ -165,7 +235,7 @@ function renderChrome() {
 }
 
 /* ---------------- routing ---------------- */
-const routes = { studio: viewStudio, library: viewLibrary, voice: viewVoice, history: viewHistory, admin: viewAdmin };
+const routes = { studio: viewStudio, library: viewLibrary, voice: viewVoice, history: viewHistory, settings: viewSettings, admin: viewAdmin };
 function route() {
   const name = (location.hash.replace('#/', '') || 'studio').split('?')[0];
   const view = routes[name] || viewStudio;
@@ -183,7 +253,10 @@ function viewGate() {
         <h1>صوتي ستوديو</h1>
         <p>منصة عربية للتعليق الصوتي واستنساخ صوتك مرة واحدة، بأصوات ونبرات تختارها أنت.</p>
       </div>
-      <button class="btn primary" id="gate-login">ابدأ الآن</button>
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <button class="btn google" id="gate-google"><span class="g-mark">G</span> الدخول بحساب Google</button>
+        <button class="btn ghost" id="gate-login">أو بالبريد وكلمة المرور</button>
+      </div>
     </section>
     <div class="card" style="text-align:center;padding:46px 24px">
       <div class="wave" style="justify-content:center;height:60px;margin-bottom:22px">
@@ -191,10 +264,17 @@ function viewGate() {
       </div>
       <h2 style="font-size:22px">اكتب النص، واختر الصوت والنبرة، واستلم التعليق</h2>
       <p class="hint" style="max-width:520px;margin:8px auto 22px">سجّل بحساب واحد لتحصل على استنساخ واحد لصوتك، ومكتبة أصوات، ونبرات أداء جاهزة، وسجل لكل ما أنتجته.</p>
-      <button class="btn primary" id="gate-login2">إنشاء حساب</button>
+      <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
+        <button class="btn google" id="gate-google2"><span class="g-mark">G</span> الدخول بحساب Google</button>
+        <button class="btn ghost" id="gate-login2">حساب بالبريد</button>
+      </div>
     </div>`;
-  $('#gate-login').onclick = () => openAuth('signup');
+  $('#gate-login').onclick = () => openAuth('login');
   $('#gate-login2').onclick = () => openAuth('signup');
+  const gg = $('#gate-google');
+  if (gg) gg.onclick = () => { location.href = '/api/auth/google/start'; };
+  const gg2 = $('#gate-google2');
+  if (gg2) gg2.onclick = () => { location.href = '/api/auth/google/start'; };
 }
 
 /* ---------------- studio ---------------- */
@@ -205,80 +285,84 @@ function viewStudio() {
     <section class="page-head">
       <div>
         <h1>الاستوديو</h1>
-        <p>اختر الصوت والنبرة، اكتب النص، ثم ولّد التعليق.</p>
+        <p>كل شيء في شاشة واحدة: الصوت، النبرة، النص، والتوليد.</p>
       </div>
-      <div class="row"><span class="pill">المحرك: ${esc(engineLabel())}</span></div>
+      <div class="row"><span class="pill">المحرك: ${esc(engineLabel())}</span><span class="pill">المتبقي: ${state.me?.quota ? (state.me.quota.unlimited ? '∞' : fmtNum(state.me.quota.chars.left) + ' حرف') : '—'}</span></div>
     </section>
-
-    <div class="grid-2">
-      <div class="card">
-        <h2>١. الصوت</h2>
-        <p class="hint">${state.voices.length} صوتاً متاحاً لحسابك</p>
-        <div class="chips" id="dialect-chips">
-          ${DIALECTS.map(([code, label]) => `<button class="chip ${(state.dialect || 'all') === code ? 'on' : ''}" data-dialect="${code}">${label}</button>`).join('')}
-        </div>
-        <div class="voice-grid" id="voice-grid">${voiceCards()}</div>
+    ${state.me?.hasKeys === false ? `<div class="card key-banner">
+      <div>
+        <b>${isEn() ? 'Add your engine key to start generating' : 'أضف مفتاح محرك لتبدأ التوليد'}</b>
+        <p class="hint" style="margin:4px 0 0">${isEn() ? 'Your generations run on your own key. Gemini has a free tier; add it once in Settings.' : 'التوليد يعمل بمفتاحك أنت. Gemini له حد مجاني، وأضفه مرة واحدة من الإعدادات.'}</p>
       </div>
+      <button class="btn primary" id="go-settings">${isEn() ? 'Open settings' : 'افتح الإعدادات'}</button>
+    </div>` : ''}
 
-      <div class="card">
-        <h2>٢. النبرة</h2>
-        <p class="hint">${tone ? esc(tdesc(tone)) : 'اختر نبرة الأداء'}</p>
-        <div class="chips" id="tone-chips">
-          ${state.tones.map(t => `<button class="chip ${t.id === state.selectedTone ? 'on' : ''}" data-tone="${t.id}">${esc(tname(t))}</button>`).join('')}
-        </div>
-        <div class="tone-facts" id="tone-facts">${tone ? `
-          <div><small>الثبات</small><b class="mono">${tone.stability}</b></div>
-          <div><small>التعبير</small><b class="mono">${tone.style}</b></div>
-          <div><small>السرعة</small><b class="mono">${tone.speed}</b></div>
-          <div><small>الطبقة</small><b class="mono">${tone.pitch}</b></div>` : ''}</div>
-        <div class="picked-voice">
-          <small>الصوت المختار</small>
-          <b>${esc(v ? vname(v) : '—')}</b>
-          <span>${esc(v ? (vstyle(v) || dialectName(v.dialect)) : '')}</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>٣. النص والتوليد</h2>
-      <p class="hint">حتى ٣٠٠٠ حرف في المرة. العربية الفصحى واللهجات مدعومة حسب الصوت.</p>
-
-      <div class="tagbar">
-        <div class="tagbar-head">
-          <div>
-            <b>وسوم المشاعر</b>
-            <small>تُغيّر الأداء فقط، ولا تُقرأ في الصوت أبداً</small>
+    <div class="ws">
+      <aside class="card ws-side">
+        <div class="ws-block">
+          <div class="ws-head"><b>الصوت</b><small>${state.voices.length} صوتاً</small></div>
+          <div class="chips" id="dialect-chips">
+            ${DIALECTS.map(([code, label]) => `<button class="chip ${(state.dialect || 'all') === code ? 'on' : ''}" data-dialect="${code}">${label}</button>`).join('')}
           </div>
-          <div class="row">
-            <div class="seg" id="tag-mode">
-              <button type="button" data-mode="cursor" class="${state.tagMode === 'cursor' ? 'on' : ''}">عند المؤشر</button>
-              <button type="button" data-mode="line" class="${state.tagMode === 'line' ? 'on' : ''}">بداية السطر</button>
+          <div class="voice-strip" id="voice-grid">${voiceCards()}</div>
+        </div>
+        <div class="ws-block">
+          <div class="ws-head"><b>النبرة</b><small>${esc(tone ? tname(tone) : 'اختر نبرة')}</small></div>
+          <div class="chips" id="tone-chips">
+            ${state.tones.map(t => `<button class="chip ${t.id === state.selectedTone ? 'on' : ''}" data-tone="${t.id}">${esc(tname(t))}</button>`).join('')}
+          </div>
+          ${tone ? `<p class="hint" style="margin:8px 0 0">${esc(tdesc(tone))}</p>` : ''}
+          ${state.me?.engine?.elevenlabs?.ready && tone ? `<div class="tone-facts" id="tone-facts">
+            <div><small>الثبات</small><b class="mono">${tone.stability}</b></div>
+            <div><small>التعبير</small><b class="mono">${tone.style}</b></div>
+            <div><small>السرعة</small><b class="mono">${tone.speed}</b></div>
+            <div><small>الطبقة</small><b class="mono">${tone.pitch}</b></div></div>` : ''}
+          <div class="picked-voice">
+            <small>الصوت المختار</small>
+            <b>${esc(v ? vname(v) : '—')}</b>
+            <span>${esc(v ? (vstyle(v) || dialectName(v.dialect)) : '')}</span>
+          </div>
+        </div>
+      </aside>
+
+      <section class="card ws-main">
+        <div class="tagbar">
+          <div class="tagbar-head">
+            <div>
+              <b>وسوم المشاعر</b>
+              <small>تُغيّر الأداء فقط، ولا تُقرأ في الصوت أبداً</small>
             </div>
-            <button class="btn ghost" id="auto-tags" type="button">✨ وسوم تلقائية</button>
+            <div class="row">
+              <div class="seg" id="tag-mode">
+                <button type="button" data-mode="cursor" class="${state.tagMode === 'cursor' ? 'on' : ''}">عند المؤشر</button>
+                <button type="button" data-mode="line" class="${state.tagMode === 'line' ? 'on' : ''}">بداية السطر</button>
+              </div>
+              <button class="btn ghost" id="auto-tags" type="button">✨ وسوم تلقائية</button>
+            </div>
+          </div>
+          <div class="chips" id="tag-library">
+            ${state.tagLibrary.map(t => `<button type="button" class="chip tag-add" data-tag="${t.id}" title="${esc(t.hint)}">${esc(tname(t))}</button>`).join('')}
+          </div>
+          <div class="tag-applied" id="tag-applied">${appliedTagsHtml()}</div>
+          <div id="tag-proposals"></div>
+        </div>
+
+        <textarea class="editor" id="editor" placeholder="اكتب هنا النص الذي تريد سماعه بصوت ${esc(v ? v.nameAr : 'مختار')}..."></textarea>
+        <div id="gen-note"></div>
+        <div class="editor-foot">
+          <span class="mono" id="counters">٠ حرفاً · ٠ كلمة · ٠ ثانية تقريباً</span>
+          <span class="mono quota-live" id="quota-live"></span>
+          <div class="row">
+            <button class="btn ghost" id="clear-text" type="button">مسح</button>
+            <button class="btn primary" id="generate" type="button">توليد التعليق</button>
           </div>
         </div>
-        <div class="chips" id="tag-library">
-          ${state.tagLibrary.map(t => `<button type="button" class="chip tag-add" data-tag="${t.id}" title="${esc(t.hint)}">${esc(tname(t))}</button>`).join('')}
-        </div>
-        <div class="tag-applied" id="tag-applied">${appliedTagsHtml()}</div>
-        <div id="tag-proposals"></div>
-      </div>
-
-      <textarea class="editor" id="editor" placeholder="اكتب هنا النص الذي تريد سماعه بصوت ${esc(v ? v.nameAr : 'مختار')}..."></textarea>
-      <div class="editor-foot">
-        <span class="mono" id="counters">٠ حرفاً · ٠ كلمة · ٠ ثانية تقريباً</span>
-        <div class="row">
-          <button class="btn ghost" id="clear-text" type="button">مسح</button>
-          <button class="btn primary" id="generate" type="button">توليد التعليق</button>
-        </div>
-      </div>
-      <div id="result" class="result-slot"></div>
-    </div>
-
-    <div class="card">
-      <h2>آخر ما أنتجته</h2>
-      <p class="hint">أحدث خمسة</p>
-      <div id="studio-history">${historyList(state.history.slice(0, 5), true)}</div>
+        <div id="result" class="result-slot"></div>
+        <details class="ws-history">
+          <summary>آخر ما أنتجته</summary>
+          <div id="studio-history">${historyList(state.history.slice(0, 5), true)}</div>
+        </details>
+      </section>
     </div>`;
 
   $('#dialect-chips').onclick = e => {
@@ -317,6 +401,8 @@ function viewStudio() {
   if (state.autoNote) renderAutoNote();
   $('#clear-text').onclick = () => { ed.value = ''; state.draftText = ''; updateCounters(); renderAppliedTags(); };
   $('#generate').onclick = generate;
+  const goSet = $('#go-settings');
+  if (goSet) goSet.onclick = () => { location.hash = '#/settings'; };
   if (state.lastResult) renderResult(state.lastResult);
 }
 
@@ -520,6 +606,17 @@ function updateCounters() {
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const secs = Math.round(chars / 14);
   $('#counters').textContent = `${chars} حرفاً · ${words} كلمة · ${secs} ثانية تقريباً`;
+  const live = $('#quota-live');
+  if (live) {
+    const q = state.me?.quota;
+    if (!q) live.textContent = '';
+    else if (q.unlimited) live.textContent = isEn() ? 'Unlimited account' : 'حساب بلا حدود';
+    else {
+      const after = q.chars.left - chars;
+      live.textContent = isEn() ? `${fmtNum(q.chars.left)} chars left` : `المتبقي: ${fmtNum(q.chars.left)} حرف`;
+      live.classList.toggle('over', after < 0);
+    }
+  }
 }
 
 async function generate() {
@@ -538,7 +635,7 @@ async function generate() {
     renderResult(out);
     const [me, h] = await Promise.all([api('/api/me'), api('/api/history')]);
     state.me = me; state.history = h.items;
-    renderChrome();
+    renderChrome(); updateCounters();
     const hist = document.getElementById('studio-history');
     if (hist) hist.innerHTML = historyList(state.history.slice(0, 5), true);
     const player = document.querySelector('#result .player');
@@ -546,6 +643,17 @@ async function generate() {
     toast(out.failover && out.failover.length ? 'تم التوليد على محرك الاحتياط' : 'تم التوليد', 'ok');
   } catch (e) {
     toast(e.message, 'err');
+    const box = document.getElementById('gen-note');
+    if (box) {
+      const goSettings = ['no_key', 'provider_auth', 'voice_engine', 'req_limit'].includes(e.code);
+      const resetLine = e.resetAt && ['gen_limit', 'char_limit', 'req_limit'].includes(e.code)
+        ? `<small class="notice-sub">${isEn() ? 'Refills in ' : 'يتجدد بعد '}${resetIn(e.resetAt)}${isEn() ? '' : ' — 10:00 صباحاً بتوقيت القاهرة'}</small>`
+        : '';
+      box.innerHTML = `<div class="notice ${e.code === 'provider_limit' ? 'warn' : 'err'}">
+        <span>${esc(e.message)}${resetLine}</span>
+        ${goSettings ? `<a href="#/settings" class="btn ghost">${isEn() ? 'Settings' : 'الإعدادات'}</a>` : ''}
+      </div>`;
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = 'توليد التعليق';
@@ -612,7 +720,17 @@ function viewVoice() {
         <p class="hint" style="margin-top:16px">لتغيير الصوت المستنسخ، تواصل مع إدارة المنصة لإعادة ضبطه.</p>
       </div>` : `
       <div class="card">
-        ${ready ? '' : `<div class="notice" style="margin-bottom:14px">الاستنساخ غير مهيأ بعد: لا يوجد مفتاح لمحرك الاستنساخ. أضف مفتاح ElevenLabs أو MiniMax من لوحة التحكم، ثم أعد المحاولة.</div>`}
+        ${ready ? '' : `<div class="notice err" style="margin-bottom:14px">
+          <span><b>الاستنساخ يحتاج مفتاح ElevenLabs أو MiniMax.</b>
+          مفتاح Gemini المجاني لا يسمح باستنساخ الأصوات: الـ API يرد بـ 403 «Voice replication … requires Paid Quota Tier 1 or higher (current project tier: Free Quota Tier)».
+          أضف مفتاح ElevenLabs أو MiniMax من الإعدادات، وبعدها يعمل الاستنساخ من هذه الصفحة نفسها.</span>
+          <a href="#/settings" class="btn ghost">الإعدادات</a>
+        </div>`}
+        <div class="consent-line">
+          <b>جملة الموافقة (تُقرأ بصوت صاحب الصوت قبل الاستنساخ)</b>
+          <p dir="rtl">«أنا صاحب هذا الصوت، وأوافق على استخدامه لإنشاء نموذج صوتي اصطناعي.»</p>
+          <p dir="ltr" class="en">"I am the owner of this voice and I consent to using this voice to create a synthetic voice model."</p>
+        </div>
         <h2>ارفع عينة صوتك</h2>
         <p class="hint">تسجيل واضح، بدون موسيقى أو ضجيج، بلهجتك الطبيعية.</p>
         <div class="drop" id="drop">
@@ -695,10 +813,193 @@ function viewHistory() {
 /* ---------------- admin ---------------- */
 function engineLabel() {
   const e = state.me?.engine || {};
-  const active = Object.entries(e).find(([, v]) => v.ready && v.label) || [];
-  const cl = state.me?.cloneEngine || 'demo';
   const map = { demo: isEn() ? 'Demo' : 'تجريبي', gemini: 'Gemini TTS', elevenlabs: 'ElevenLabs', minimax: 'MiniMax' };
-  return map[cl] || cl;
+  const gen = ['gemini', 'elevenlabs', 'minimax'].find(k => e[k] && e[k].ready);
+  if (gen) return map[gen];
+  return map[state.me?.cloneEngine || 'demo'] || '—';
+}
+
+/* ---------------- settings: the user's own engine keys ---------------- */
+const ENGINE_META = {
+  gemini: {
+    name: 'Gemini TTS',
+    descAr: 'أصوات المكتبة تُقرأ بأصوات Gemini. له حد مجاني يومي من Google، والمفتاح مجاني.',
+    descEn: 'Library voices are spoken by Gemini. It has a free daily quota and a free key.',
+    whereAr: 'من Google AI Studio',
+    whereEn: 'from Google AI Studio',
+    link: 'https://aistudio.google.com/apikey'
+  },
+  elevenlabs: {
+    name: 'ElevenLabs',
+    descAr: 'استنساخ صوتك من عيّنة قصيرة، وقراءة أي نص بصوتك.',
+    descEn: 'Clone your voice from a short sample and read any text in it.',
+    whereAr: 'من إعدادات حسابك في ElevenLabs',
+    whereEn: 'from your ElevenLabs account settings',
+    link: 'https://elevenlabs.io/app/settings/api-keys'
+  },
+  minimax: {
+    name: 'MiniMax',
+    descAr: 'استنساخ سريع ودعم قوي للعربية.',
+    descEn: 'Fast cloning with strong Arabic support.',
+    whereAr: 'من لوحة MiniMax',
+    whereEn: 'from the MiniMax console',
+    link: 'https://platform.minimax.io/'
+  }
+};
+
+function keyStatus(k) {
+  if (!k.exists) return { cls: '', ar: 'بدون مفتاح', en: 'No key' };
+  if (k.ok === true) return { cls: 'ok', ar: 'يعمل', en: 'Working' };
+  if (k.ok === false) return { cls: 'no', ar: 'لا يعمل', en: 'Not working' };
+  return { cls: '', ar: 'محفوظ', en: 'Saved' };
+}
+
+function keyCard(k) {
+  const meta = ENGINE_META[k.engine];
+  const st = keyStatus(k);
+  const when = k.updatedAt ? new Date(k.updatedAt).toLocaleDateString(isEn() ? 'en-GB' : 'ar-EG') : '';
+  return `<div class="card key-card" data-engine="${k.engine}">
+    <div class="key-head">
+      <h2>${esc(meta.name)}</h2>
+      <span class="pill ${st.cls}">${isEn() ? st.en : st.ar}</span>
+    </div>
+    <p class="hint">${isEn() ? meta.descEn : meta.descAr}</p>
+    ${k.exists ? `<p class="hint mono" dir="ltr" style="font-size:12px">••••••••••••••••  ·  ${esc(when)}${k.testedAt ? '  ·  ' + (isEn() ? 'tested' : 'تم اختباره') + ' ' + esc(new Date(k.testedAt).toLocaleDateString(isEn() ? 'en-GB' : 'ar-EG')) : ''}</p>` : ''}
+    ${k.lastError ? `<p class="hint err-line">${esc(k.lastError)}</p>` : ''}
+    <label class="field"><span>${k.exists ? (isEn() ? 'Replace the key' : 'استبدال المفتاح') : (isEn() ? 'API key' : 'مفتاح API')}</span>
+      <input type="password" dir="ltr" autocomplete="off" spellcheck="false" data-key-input="${k.engine}" placeholder="${isEn() ? 'paste the key here' : 'الصق المفتاح هنا'}" /></label>
+    <div class="row">
+      <button class="btn primary" data-save="${k.engine}">${isEn() ? 'Save and test' : 'حفظ واختبار'}</button>
+      ${k.exists ? `<button class="btn ghost" data-test="${k.engine}">${isEn() ? 'Test' : 'اختبار'}</button>
+      <button class="btn danger" data-del="${k.engine}">${isEn() ? 'Remove' : 'حذف'}</button>` : ''}
+      <a class="btn ghost" href="${meta.link}" target="_blank" rel="noopener">${isEn() ? 'Get a key' : 'من أين أحصل على المفتاح'}</a>
+    </div>
+    <div class="hint" data-msg="${k.engine}"></div>
+  </div>`;
+}
+
+async function viewSettings() {
+  const data = await api('/api/me/keys');
+  main.innerHTML = `
+    <section class="page-head">
+      <div>
+        <h1>${isEn() ? 'Settings' : 'الإعدادات'}</h1>
+        <p>${isEn()
+          ? 'Your own engine keys. Generation runs on your key, it is encrypted on the server, and it is never shown again after saving.'
+          : 'مفاتيحك أنت. التوليد يعمل بمفتاحك، ويُحفظ مشفّراً على الخادم، ولا يظهر كاملاً مرة أخرى بعد الحفظ.'}</p>
+      </div>
+    </section>
+    <div class="key-grid">${data.keys.map(keyCard).join('')}</div>
+    <div class="card">
+      <h2>${isEn() ? 'How it works' : 'كيف يعمل'}</h2>
+      <p class="hint">${isEn()
+        ? 'One key is enough to start. Gemini covers every voice in the library. ElevenLabs and MiniMax are what clone your own voice, and they also read any text. If a key stops working the site tells you here, and generation stops instead of quietly switching to another engine.'
+        : 'مفتاح واحد يكفي للبدء. Gemini يقرأ كل أصوات المكتبة. ElevenLabs و MiniMax هما اللذان يستنسخان صوتك، ويقرآن أي نص أيضاً. إذا توقف مفتاح ستجد التنبيه هنا، ويتوقف التوليد بدل التحويل الصامت لمحرك آخر.'}</p>
+    </div>`;
+
+  const msg = (engine, text, kind) => {
+    const el = main.querySelector(`[data-msg="${engine}"]`);
+    if (el) { el.textContent = text; el.className = 'hint ' + (kind === 'ok' ? 'ok-line' : kind === 'err' ? 'err-line' : ''); }
+  };
+
+  main.querySelectorAll('[data-save]').forEach(btn => btn.onclick = async () => {
+    const engine = btn.dataset.save;
+    const input = main.querySelector(`[data-key-input="${engine}"]`);
+    const key = (input?.value || '').trim();
+    if (!key) return msg(engine, isEn() ? 'Paste the key first.' : 'الصق المفتاح أولاً.', 'err');
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = isEn() ? 'Testing…' : 'جارٍ الاختبار…';
+    try {
+      await api('/api/me/keys', { method: 'POST', body: JSON.stringify({ engine, key }) });
+      const me = await api('/api/me');
+      state.me = me; renderChrome();
+      toast(isEn() ? 'Key saved and working' : 'تم حفظ المفتاح ويعمل', 'ok');
+      await viewSettings();
+    } catch (e) {
+      msg(engine, e.message, 'err');
+      toast(e.message, 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = label;
+    }
+  });
+
+  main.querySelectorAll('[data-test]').forEach(btn => btn.onclick = async () => {
+    const engine = btn.dataset.test;
+    btn.disabled = true;
+    msg(engine, isEn() ? 'Testing…' : 'جارٍ الاختبار…', '');
+    try {
+      const r = await api('/api/me/keys/test', { method: 'POST', body: JSON.stringify({ engine }) });
+      msg(engine, (r.ok ? (isEn() ? 'Working' : 'يعمل') : (isEn() ? 'Failed' : 'فشل')) + (r.detail ? ' · ' + r.detail : ''), r.ok ? 'ok' : 'err');
+      toast(r.ok ? (isEn() ? 'Key works' : 'المفتاح يعمل') : (isEn() ? 'Key failed' : 'المفتاح لا يعمل'), r.ok ? 'ok' : 'err');
+      const me = await api('/api/me'); state.me = me; renderChrome();
+    } catch (e) {
+      msg(engine, e.message, 'err');
+    } finally { btn.disabled = false; }
+  });
+
+  main.querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
+    const engine = btn.dataset.del;
+    if (!confirm(isEn() ? 'Remove this key?' : 'حذف هذا المفتاح؟')) return;
+    try {
+      await api('/api/me/keys/' + engine, { method: 'DELETE' });
+      const me = await api('/api/me'); state.me = me; renderChrome();
+      toast(isEn() ? 'Key removed' : 'تم حذف المفتاح', 'ok');
+      await viewSettings();
+    } catch (e) { toast(e.message, 'err'); }
+  });
+}
+
+/* ---------------- key activation step ---------------- */
+function openKeyGate() {
+  const me = state.me;
+  if (!me || !me.user) return;
+  const modal = document.getElementById('key-modal');
+  if (!modal) return;
+  document.getElementById('key-email').textContent = me.user.email || '';
+  const input = document.getElementById('key-value');
+  const err = document.getElementById('key-error');
+  const submit = document.getElementById('key-submit');
+  input.value = '';
+  input.type = 'password';
+  err.hidden = true;
+  modal.hidden = false;
+
+  document.getElementById('key-eye').onclick = () => {
+    input.type = input.type === 'password' ? 'text' : 'password';
+  };
+  document.getElementById('key-paste').onclick = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) { input.value = text.trim(); input.focus(); }
+    } catch {
+      input.focus();
+      err.hidden = false;
+      err.textContent = isEn() ? 'Paste it with Ctrl+V or long-press in the field.' : 'الصق المفتاح بـ Ctrl+V أو ضغطة طويلة داخل الحقل.';
+    }
+  };
+  document.getElementById('key-skip').onclick = () => { modal.hidden = true; };
+  submit.onclick = async () => {
+    const key = (input.value || '').trim();
+    if (!key) { err.hidden = false; err.textContent = isEn() ? 'Paste the key first.' : 'الصق المفتاح أولاً.'; return; }
+    submit.disabled = true;
+    const label = submit.textContent;
+    submit.textContent = isEn() ? 'Checking the key…' : 'جارٍ التحقق من المفتاح…';
+    try {
+      await api('/api/me/keys', { method: 'POST', body: JSON.stringify({ engine: 'gemini', key }) });
+      state.me = await api('/api/me');
+      modal.hidden = true;
+      renderChrome();
+      toast(isEn() ? 'Key activated, welcome' : 'تم تفعيل المفتاح، أهلاً بك', 'ok');
+      route();
+    } catch (e) {
+      err.hidden = false;
+      err.textContent = e.message;
+    } finally {
+      submit.disabled = false;
+      submit.textContent = label;
+    }
+  };
 }
 
 async function viewAdmin() {
@@ -854,10 +1155,14 @@ async function viewAdmin() {
       <div class="card">
         <h2>المستخدمون</h2>
         <p class="hint">${u.users.length} حساباً. الحصة اليومية بالحروف.</p>
-        <table><thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>الحصة اليومية</th><th>استنساخ</th><th>الحالة</th><th></th></tr></thead><tbody>
+        <table><thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>المفاتيح</th><th>الحصة اليومية</th><th>استنساخ</th><th>الحالة</th><th></th></tr></thead><tbody>
         ${u.users.map(x => `<tr>
           <td>${esc(x.name)}</td><td dir="ltr" style="font-size:12px">${esc(x.email)}</td>
           <td><span class="pill ${x.role === 'admin' ? 'ok' : ''}">${x.role === 'admin' ? 'مالك' : 'مستخدم'}</span></td>
+          <td>${['gemini', 'elevenlabs', 'minimax'].map(e => {
+            const k = x.keys && x.keys[e];
+            return `<span class="pill ${k ? (k.ok === false ? 'no' : 'ok') : ''}" title="${esc(e)}">${e === 'gemini' ? 'G' : e === 'elevenlabs' ? 'EL' : 'MM'} ${k ? '✓' : '—'}</span>`;
+          }).join(' ')}</td>
           <td><input type="number" value="${x.dailyChars}" data-quota="${x.id}" style="width:110px;padding:6px 8px" /></td>
           <td><span class="pill ${x.canClone ? 'ok' : 'no'}">${x.canClone ? 'مسموح' : 'ممنوع'}</span></td>
           <td><span class="pill ${x.blocked ? 'no' : 'ok'}">${x.blocked ? 'موقوف' : 'نشط'}</span></td>

@@ -7,7 +7,9 @@ export default [
   "style": "وثائقي قوي",
   "provider": "demo",
   "provider_voice_id": "demo-youssef",
-  "sort": 1
+  "sort": 1,
+  "style_en": "Strong documentary",
+  "gemini_voice_id": "Orus"
  },
  {
   "name": "Malek",
@@ -17,7 +19,9 @@ export default [
   "style": "إعلاني سريع",
   "provider": "demo",
   "provider_voice_id": "demo-malek",
-  "sort": 2
+  "sort": 2,
+  "style_en": "Fast commercial",
+  "gemini_voice_id": "Puck"
  },
  {
   "name": "Rami",
@@ -27,7 +31,9 @@ export default [
   "style": "بودكاست هادئ",
   "provider": "demo",
   "provider_voice_id": "demo-rami",
-  "sort": 3
+  "sort": 3,
+  "style_en": "Calm podcast",
+  "gemini_voice_id": "Schedar"
  },
  {
   "name": "Layla",
@@ -37,7 +43,9 @@ export default [
   "style": "سرد دافئ",
   "provider": "demo",
   "provider_voice_id": "demo-layla",
-  "sort": 4
+  "sort": 4,
+  "style_en": "Warm storytelling",
+  "gemini_voice_id": "Sulafat"
  },
  {
   "name": "Faisal",
@@ -47,7 +55,9 @@ export default [
   "style": "راوي وقور",
   "provider": "demo",
   "provider_voice_id": "demo-faisal",
-  "sort": 5
+  "sort": 5,
+  "style_en": "Dignified narrator",
+  "gemini_voice_id": "Charon"
  },
  {
   "name": "Nour",
@@ -57,7 +67,9 @@ export default [
   "style": "أخبار رسمي",
   "provider": "demo",
   "provider_voice_id": "demo-nour",
-  "sort": 6
+  "sort": 6,
+  "style_en": "Formal news",
+  "gemini_voice_id": "Kore"
  },
  {
   "name": "Sami",
@@ -67,7 +79,9 @@ export default [
   "style": "درامي عاطفي",
   "provider": "demo",
   "provider_voice_id": "demo-sami",
-  "sort": 7
+  "sort": 7,
+  "style_en": "Emotional drama",
+  "gemini_voice_id": "Fenrir"
  },
  {
   "name": "Huda",
@@ -77,7 +91,9 @@ export default [
   "style": "حكاية للأطفال",
   "provider": "demo",
   "provider_voice_id": "demo-huda",
-  "sort": 8
+  "sort": 8,
+  "style_en": "Kids storytelling",
+  "gemini_voice_id": "Leda"
  },
  {
   "name": "Omar",
@@ -87,7 +103,9 @@ export default [
   "style": "وثائقي قوي",
   "provider": "demo",
   "provider_voice_id": "demo-omar",
-  "sort": 9
+  "sort": 9,
+  "style_en": "Strong documentary",
+  "gemini_voice_id": "Alnilam"
  },
  {
   "name": "Zainab",
@@ -97,7 +115,9 @@ export default [
   "style": "بودكاست قريب",
   "provider": "demo",
   "provider_voice_id": "demo-zainab",
-  "sort": 10
+  "sort": 10,
+  "style_en": "Close podcast",
+  "gemini_voice_id": "Aoede"
  },
  {
   "name": "Kareem",
@@ -107,7 +127,9 @@ export default [
   "style": "فصحى راوي",
   "provider": "demo",
   "provider_voice_id": "demo-kareem",
-  "sort": 11
+  "sort": 11,
+  "style_en": "Standard Arabic narrator",
+  "gemini_voice_id": "Rasalgethi"
  },
  {
   "name": "Salma",
@@ -117,6 +139,8 @@ export default [
   "style": "فصحى هادئة",
   "provider": "demo",
   "provider_voice_id": "demo-salma",
-  "sort": 12
+  "sort": 12,
+  "style_en": "Calm standard Arabic",
+  "gemini_voice_id": "Callirrhoe"
  }
-];
+]

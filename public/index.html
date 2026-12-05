@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/styles.css" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1220'/%3E%3Cpath d='M20 40V24M28 46V18M36 42V22M44 38V26' stroke='%2322d3ee' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="/styles.css?v=52" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B0E1D'/%3E%3Cpath d='M20 40V24M28 46V18M36 42V22M44 38V26' stroke='%23D4A853' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div id="app" class="shell">
@@ -26,6 +26,7 @@
       <a href="#/library" data-route="library"><i>◍</i> مكتبة الأصوات</a>
       <a href="#/voice" data-route="voice"><i>◎</i> صوتي المستنسخ</a>
       <a href="#/history" data-route="history"><i>≡</i> سجلي</a>
+      <a href="#/settings" data-route="settings"><i>⚿</i> الإعدادات</a>
       <a href="#/admin" data-route="admin" id="nav-admin" hidden><i>⚙</i> لوحة التحكم</a>
     </nav>
     <div class="sidebar-foot">
@@ -38,6 +39,7 @@
         <div class="bar"><span id="quota-bar"></span></div>
       </div>
       <div class="user-box" id="user-box"></div>
+      <div class="user-menu" id="user-menu" hidden></div>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -48,6 +50,10 @@
     <button class="modal-x" data-close>×</button>
     <h2 id="auth-title">تسجيل الدخول</h2>
     <p class="muted" id="auth-sub">ادخل إلى استوديوك الصوتي</p>
+      <button class="btn google wide" id="google-btn" type="button">
+        <span class="g-mark">G</span> الدخول بحساب Google
+      </button>
+      <div class="or-line"><span>أو</span></div>
     <form id="auth-form" autocomplete="on">
       <label class="field" id="name-field" hidden>
         <span>الاسم</span>
@@ -69,7 +75,29 @@
 </div>
 
 <div class="toast-wrap" id="toasts"></div>
-<script src="/i18n.js"></script>
-<script src="/app.js"></script>
+<script src="/i18n.js?v=50"></script>
+<script src="/app.js?v=50"></script>
+
+<div class="modal-backdrop" id="key-modal" hidden>
+  <div class="modal">
+    <h2 id="key-title">خطوة أخيرة: مفتاح Gemini</h2>
+    <p class="muted" id="key-sub">أنت داخل بحساب <b id="key-email" dir="ltr"></b>. أضف مفتاحك المجاني ليعمل التوليد بصوتك أنت.</p>
+    <label class="field">
+      <span>مفتاح Gemini API</span>
+      <div class="key-input-wrap">
+        <input id="key-value" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="الصق المفتاح هنا" />
+        <button class="icon-btn" id="key-eye" type="button" title="إظهار">👁</button>
+        <button class="icon-btn" id="key-paste" type="button" title="لصق">📋</button>
+      </div>
+    </label>
+    <div class="key-help">
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" id="key-link">احصل على مفتاح مجاني</a>
+      <span class="muted">مجاني، بحد 10 توليدات يومياً</span>
+    </div>
+    <div class="auth-error" id="key-error" hidden></div>
+    <button class="btn primary wide" id="key-submit" type="button">تفعيل والدخول للاستوديو</button>
+    <p class="switch-line"><button class="link" id="key-skip" type="button">أضيفه لاحقاً من الإعدادات</button></p>
+  </div>
+</div>
 </body>
 </html>
