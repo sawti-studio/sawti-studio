@@ -145,7 +145,7 @@ async function seed(env) {
   }
   const voices = await prepare(env, 'SELECT COUNT(*) c FROM voices WHERE is_library = 1').get();
   if (!Number(voices.c)) {
-    const list = (await import('./seed-voices.js')).default;
+    const list = [...(await import('./seed-voices.js')).default, ...(await import('./seed-voices-ar.js')).default];
     for (const v of list) {
       await prepare(env, `INSERT INTO voices(id,name,name_ar,dialect,gender,style,provider,provider_voice_id,sample_url,is_library,status,sort,gemini_voice_id,style_en,created_at)
                   VALUES(?,?,?,?,?,?,?,?,?,1,'active',?,?,?,?)`)

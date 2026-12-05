@@ -22,7 +22,7 @@ const DIALECTS = [
   ['all', 'كل اللهجات'], ['eg', 'مصرية'], ['sa', 'سعودية'], ['sham', 'شامية'],
   ['iq', 'عراقية'], ['ye', 'يمنية'], ['lb', 'لبنانية'], ['msa', 'فصحى']
 ];
-const GENDERS = [['all', 'الكل'], ['male', 'رجالي'], ['female', 'نسائي']];
+const GENDERS = [['all', 'الكل'], ['male', 'رجالي'], ['female', 'نسائي'], ['child', 'أطفال']];
 const dialectName = code => (DIALECTS.find(d => d[0] === code) || [code, code])[1];
 
 function esc(s) {
@@ -304,6 +304,9 @@ function viewStudio() {
           <div class="chips" id="dialect-chips">
             ${DIALECTS.map(([code, label]) => `<button class="chip ${(state.dialect || 'all') === code ? 'on' : ''}" data-dialect="${code}">${label}</button>`).join('')}
           </div>
+          <div class="chips" id="gender-chips">
+            ${GENDERS.map(([code, label]) => `<button class="chip ${(state.gender || 'all') === code ? 'on' : ''}" data-gender="${code}">${label}</button>`).join('')}
+          </div>
           <div class="voice-strip" id="voice-grid">${voiceCards()}</div>
         </div>
         <div class="ws-block">
@@ -368,6 +371,11 @@ function viewStudio() {
   $('#dialect-chips').onclick = e => {
     const b = e.target.closest('[data-dialect]'); if (!b) return;
     state.dialect = b.dataset.dialect; viewStudio();
+  };
+  const gch = $('#gender-chips');
+  if (gch) gch.onclick = e => {
+    const b = e.target.closest('[data-gender]'); if (!b) return;
+    state.gender = b.dataset.gender; viewStudio();
   };
   $('#voice-grid').onclick = e => {
     const b = e.target.closest('[data-voice]'); if (!b) return;
@@ -590,13 +598,18 @@ function renderResult(out) {
 
 function voiceCards() {
   const d = state.dialect || 'all';
-  const list = state.voices.filter(v => d === 'all' || v.dialect === d);
-  if (!list.length) return `<div class="empty" style="grid-column:1/-1">لا أصوات في هذه اللهجة بعد. أضف أصواتاً من لوحة التحكم.</div>`;
+  const g = state.gender || 'all';
+  const list = state.voices.filter(v => (d === 'all' || v.dialect === d) && (g === 'all' || v.gender === g));
+  if (!list.length) {
+    if (g === 'child') return `<div class="empty" style="grid-column:1/-1">لا توجد أصوات أطفال على المحرك الحالي. القسم جاهز، ويُملأ عند إضافة صوت طفل مصمم.</div>`;
+    return `<div class="empty" style="grid-column:1/-1">لا أصوات في هذا التصنيف بعد.</div>`;
+  }
+  const gLabel = v => v.gender === 'female' ? 'نسائي' : v.gender === 'child' ? 'أطفال' : v.gender === 'neutral' ? 'محايد' : 'رجالي';
   return list.map(v => `
     <button class="voice ${v.id === state.selectedVoice ? 'on' : ''}" data-voice="${v.id}">
       <div class="vname">${esc(vname(v))}</div>
       <div class="vstyle">${esc(vstyle(v))}</div>
-      <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : dialectName(v.dialect)}</span>
+      <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : gLabel(v) + ' · ' + dialectName(v.dialect)}</span>
     </button>`).join('');
 }
 
