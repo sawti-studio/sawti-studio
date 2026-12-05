@@ -1016,7 +1016,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       for (const r of keyRows) {
         (byUser[r.user_id] = byUser[r.user_id] || {})[r.engine] = { ok: r.ok === null ? null : !!Number(r.ok), updatedAt: r.updated_at };
       }
-      return json({ users: (rows.results || []).map(u => ({
+      return json({ you: clientIp(req), users: (rows.results || []).map(u => ({
         ...publicUser(u),
         blocked: !!u.blocked,
         createdAt: u.created_at,

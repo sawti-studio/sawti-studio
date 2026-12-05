@@ -473,7 +473,7 @@ function viewStudio() {
     if (text.length < 10) return toast(isEn() ? 'Write a little more first' : 'اكتب نصاً أطول شوية الأول', 'warn');
     enhBtn.disabled = true;
     const label = enhBtn.textContent;
-    enhBtn.textContent = isEn() ? 'Tuning text…' : 'جارٍ ضبط النص…';
+    enhBtn.textContent = isEn() ? 'Enhancing voice…' : 'جارٍ ضبط النص…';
     panel.innerHTML = enhancePanelHtml();
     try {
       const r = await api('/api/enhance', { method: 'POST', body: JSON.stringify({
@@ -487,7 +487,7 @@ function viewStudio() {
       panel.innerHTML = enhancePanelHtml();
       bindEnhancePanel();
     } catch (e) {
-      toast(e.message || (isEn() ? 'Could not tune the text' : 'تعذر ضبط النص'), 'err');
+      toast(e.message || (isEn() ? 'Could not enhance the voice' : 'تعذر ضبط النص'), 'err');
     } finally {
       enhBtn.disabled = false; enhBtn.textContent = label;
     }
@@ -664,8 +664,8 @@ function enhancePanelHtml() {
   if (!e || !e.text) {
     return `<div class="card enhance-card enhance-empty">
       <div class="enhance-head">
-        <b>${isEn() ? 'Tuned script' : 'النسخة المضبوطة'}</b>
-        <small>${isEn() ? 'appears here after you press ✨ Text tuning' : 'تظهر هنا بعد ما تضغط ✨ ضبط النص'}</small>
+        <b>${isEn() ? 'Enhanced script' : 'النسخة المضبوطة'}</b>
+        <small>${isEn() ? 'appears here after you press ✨ Enhance Voice' : 'تظهر هنا بعد ما تضغط ✨ ضبط النص'}</small>
       </div>
       <p class="hint" style="margin:0">${isEn() ? 'The rewritten script lands here, and you choose whether to use it or keep yours.' : 'النسخة المضبوطة تظهر هنا، وتختار تستخدمها أو تسيب الأصلية زي ما هي.'}</p>
     </div>`;
@@ -673,10 +673,10 @@ function enhancePanelHtml() {
   const usingEnhanced = !!e.active;
   return `<div class="card enhance-card">
     <div class="enhance-head">
-      <b>${isEn() ? 'Tuned script' : 'النسخة المضبوطة'}</b>
+      <b>${isEn() ? 'Enhanced script' : 'النسخة المضبوطة'}</b>
       <div class="row">
         <span class="pill ${usingEnhanced ? 'ok' : ''}">${usingEnhanced
-          ? (isEn() ? 'in use now: tuned' : 'المستخدمة الآن: المضبوطة')
+          ? (isEn() ? 'in use now: enhanced' : 'المستخدمة الآن: المضبوطة')
           : (isEn() ? 'in use now: yours' : 'المستخدمة الآن: الأصلية')}</span>
         <button class="btn ghost ${usingEnhanced ? '' : 'on'}" id="enh-reject" type="button">${isEn() ? 'Keep mine' : 'سيب الأصلي'}</button>
         <button class="btn primary ${usingEnhanced ? 'on' : ''}" id="enh-use" type="button">${isEn() ? 'Use it' : 'استخدمها'}</button>
@@ -684,7 +684,7 @@ function enhancePanelHtml() {
     </div>
     <div class="enhance-grid">
       <div><small>${isEn() ? 'You wrote' : 'اللي كتبته'}</small><p class="enhance-text">${esc(e.original)}</p></div>
-      <div><small>${isEn() ? 'Tuned' : 'المضبوط'}</small><p class="enhance-text improved">${esc(e.text)}</p></div>
+      <div><small>${isEn() ? 'Enhanced' : 'المضبوط'}</small><p class="enhance-text improved">${esc(e.text)}</p></div>
     </div>
   </div>`;
 }
@@ -715,7 +715,7 @@ function bindEnhancePanel() {
     if (panel) panel.innerHTML = enhancePanelHtml();
     bindEnhancePanel();
     await syncTagsForActive();
-    toast(isEn() ? 'Tuned script is in the box' : 'النسخة المضبوطة بقت في الصندوق', 'ok');
+    toast(isEn() ? 'Enhanced script is in the box' : 'النسخة المضبوطة بقت في الصندوق', 'ok');
   };
   const rej = $('#enh-reject');
   if (rej) rej.onclick = async () => {
@@ -1396,7 +1396,8 @@ function keyCard(k) {
 
 async function viewSettings() {
   if (!state.me || !state.me.user) { try { state.me = await api('/api/me'); renderChrome(); } catch {} }
-  const data = await api('/api/me/keys');
+  const isOwner = state.me?.user?.role === 'admin';
+  const data = isOwner ? await api('/api/me/keys') : { keys: [] };
   main.innerHTML = `
     <section class="page-head">
       <div>
@@ -1414,9 +1415,14 @@ async function viewSettings() {
           <div class="hint">${esc(state.me?.user?.email || '')} · ${state.me?.user?.role === 'admin' ? (isEn() ? 'Owner account' : 'حساب المالك') : (isEn() ? 'Standard account' : 'حساب عادي')}</div>
         </div>
       </div>
-      <p class="hint">${isEn() ? 'Text tuning uses your Gemini key below. Without it text tuning stays off and generation works as usual.' : 'ميزة «ضبط النص» تستخدم مفتاح Gemini الموجود تحت. من غير المفتاح تفضل الميزة مقفولة والتوليد شغال عادي.'}</p>
+      <p class="hint">${isEn() ? 'Enhance Voice uses your Gemini key below. Without it Enhance Voice stays off and generation works as usual.' : 'ميزة «ضبط النص» تستخدم مفتاح Gemini الموجود تحت. من غير المفتاح تفضل الميزة مقفولة والتوليد شغال عادي.'}</p>
     </div>
-    <div class="key-grid">${data.keys.map(keyCard).join('')}</div>
+    ${isOwner ? `<div class="key-grid">${data.keys.map(keyCard).join('')}</div>` : `<div class="card">
+      <h2>${isEn() ? 'Engine keys' : 'مفاتيح المحركات'}</h2>
+      <p class="hint">${isEn()
+        ? 'Your key was entered once when you created the account and it is kept encrypted on the server. It is not shown here and it cannot be read back. If it stops working, ask the owner to replace it.'
+        : 'مفتاحك اتسجل مرة واحدة وقت إنشاء الحساب ومحفوظ مشفّراً على الخادم. لا يظهر هنا ولا يمكن قراءته مرة أخرى. لو توقف عن العمل، اطلب من المالك استبداله.'}</p>
+    </div>`}
     <div class="card">
       <h2>${isEn() ? 'How it works' : 'كيف يعمل'}</h2>
       <p class="hint">${isEn()
@@ -1681,10 +1687,15 @@ async function viewAdmin() {
     body.innerHTML = `
       <div class="card">
         <h2>المستخدمون</h2>
+        ${u.you && u.users.some(x => x.signupIp && x.signupIp !== u.you) ? `<p class="hint">IP جلستك الحالية: <span dir="ltr">${esc(u.you)}</span> — يختلف عن IP تسجيل بعض الحسابات.</p>` : ''}
         <p class="hint">${u.users.length} حساباً. الحصة اليومية ثابتة: ١٠٬٠٠٠ حرف و١٠ توليدات، تتجدد ١٠:٠٠ صباحاً بتوقيت القاهرة. حساب المالك بلا حدود.</p>
-        <table><thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>المفاتيح</th><th>استنساخ</th><th>الحالة</th><th></th></tr></thead><tbody>
+        <table><thead><tr><th>الاسم</th><th>البريد</th><th>التسجيل</th><th>IP التسجيل</th><th>آخر نشاط</th><th>توليدات</th><th>الدور</th><th>المفاتيح</th><th>استنساخ</th><th>الحالة</th><th></th></tr></thead><tbody>
         ${u.users.map(x => `<tr>
           <td>${esc(x.name)}</td><td dir="ltr" style="font-size:12px">${esc(x.email)}</td>
+          <td class="hint">${x.createdAt ? new Date(x.createdAt).toLocaleDateString('ar-EG') : '—'}</td>
+          <td dir="ltr" style="font-size:12px">${esc(x.signupIp || '—')}</td>
+          <td dir="ltr" style="font-size:12px">${esc(x.lastSeenIp || '—')}${x.lastSeenAt ? `<div class="hint" style="margin:0">${new Date(x.lastSeenAt).toLocaleString('ar-EG')}</div>` : ''}</td>
+          <td>${x.generations || 0}</td>
           <td><span class="pill ${x.role === 'admin' ? 'ok' : ''}">${x.role === 'admin' ? 'مالك' : 'مستخدم'}</span></td>
           <td>${['gemini', 'elevenlabs', 'minimax'].map(e => {
             const k = x.keys && x.keys[e];
