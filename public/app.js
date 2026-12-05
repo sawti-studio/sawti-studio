@@ -1,7 +1,7 @@
 const state = {
   me: null, voices: [], tones: [], history: [],
   selectedVoice: null, selectedTone: null, lastResult: null,
-  tags: [], tagLibrary: [], tagMode: 'cursor', tagProposals: null,
+  tags: [], tagLibrary: [], tagMode: 'cursor', tagProposals: null, autoNote: null, autoUndo: null,
   adminTab: 'overview', adminData: {}
 };
 
@@ -279,7 +279,7 @@ function viewStudio() {
     removeMarker(Number(b.dataset.remove));
   };
   $('#auto-tags').onclick = autoTags;
-  if (state.tagProposals) renderProposals();
+  if (state.autoNote) renderAutoNote();
   $('#clear-text').onclick = () => { ed.value = ''; state.draftText = ''; updateCounters(); renderAppliedTags(); };
   $('#generate').onclick = generate;
   if (state.lastResult) renderResult(state.lastResult);
@@ -319,7 +319,8 @@ function appliedTagsHtml() {
     const before = text.slice(0, t.start);
     const line = before.split('\n').length;
     const after = text.slice(t.end, t.end + 26).trim();
-    return `<span class="tag-chip">
+    const note = state.autoNote && state.autoNote.items.find(x => x.nameAr === t.label || x.marker === `[${t.label}]`);
+    return `<span class="tag-chip" title="${esc(note ? 'السبب: ' + note.reason : t.label)}">
       <b>${esc(t.label)}</b>
       <small>سطر ${line}${after ? ' · «' + esc(after) + (text.length > t.end + 26 ? '…' : '') + '»' : ''}</small>
       <button type="button" data-remove="${i}" title="إزالة الوسم من النص">×</button>
@@ -381,66 +382,59 @@ function removeMarker(index) {
 
 async function autoTags() {
   const ed = $('#editor');
-  const text = ed.value.trim();
-  if (text.length < 2) return toast('اكتب نصاً أولاً', 'err');
+  if (!ed) return;
+  if (ed.value.trim().length < 2) return toast('اكتب نصاً أولاً', 'err');
   const btn = $('#auto-tags');
+  const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'يحلّل النص…';
   try {
     const out = await api('/api/tags/auto', { method: 'POST', body: JSON.stringify({ text: ed.value }) });
-    state.tagProposals = out.proposals || [];
-    if (!state.tagProposals.length) {
-      toast('لم أجد إشارات انفعال واضحة. النص يبدو محايداً.', '');
-      renderProposals();
+    const props = out.proposals || [];
+    if (!props.length) {
+      state.autoNote = null; state.autoUndo = null; renderAutoNote();
+      toast('لم أجد إشارات انفعال واضحة — النص يبدو محايداً.', '');
       return;
     }
-    renderProposals();
-    toast(`${state.tagProposals.length} اقتراحاً — راجعها ثم طبّق`, 'ok');
+    const before = ed.value;
+    /* insert from the end so earlier positions stay valid */
+    [...props].sort((a, b) => b.rawPosition - a.rawPosition)
+      .forEach(p => insertMarker(p.marker || `[${p.nameAr}]`, p.rawPosition));
+    state.autoUndo = { before, count: props.length };
+    state.autoNote = { count: props.length, items: props.map(p => ({ marker: p.marker, reason: p.reason, nameAr: p.nameAr })) };
+    renderAutoNote();
+    toast(`أُضيف ${props.length} وسماً — عدّلها أو احذفها من النص كأي نص`, 'ok');
   } catch (e) {
     toast(e.message, 'err');
   } finally {
-    btn.disabled = false; btn.textContent = '✨ وسوم تلقائية';
+    btn.disabled = false; btn.textContent = label;
   }
 }
 
-function renderProposals() {
+function renderAutoNote() {
   const box = $('#tag-proposals');
   if (!box) return;
-  const list = state.tagProposals;
-  if (!list) { box.innerHTML = ''; return; }
-  if (!list.length) {
-    box.innerHTML = `<div class="proposals"><div class="prop-head"><b>لا اقتراحات</b><small>لم أجد كلمات انفعال واضحة في النص.</small></div></div>`;
-    return;
-  }
+  const n = state.autoNote;
+  if (!n) { box.innerHTML = ''; return; }
   box.innerHTML = `
-    <div class="proposals">
-      <div class="prop-head">
-        <div><b>اقتراحات من تحليل النص</b><small>لن يُطبَّق شيء قبل موافقتك. عدّل الاختيار ثم طبّق.</small></div>
-        <div class="row">
-          <button class="btn ghost" type="button" id="prop-cancel">إلغاء</button>
-          <button class="btn primary" type="button" id="prop-apply">طبّق المحدد</button>
-        </div>
+    <div class="auto-note">
+      <div class="auto-note-head">
+        <b>أُضيف ${n.count} وسماً تلقائياً إلى النص</b>
+        <button class="btn ghost" type="button" id="auto-undo">تراجع</button>
       </div>
-      <div class="prop-list">
-        ${list.map((p, i) => `
-          <label class="prop">
-            <input type="checkbox" data-prop="${i}" checked />
-            <span class="tag-chip"><b>${esc(p.nameAr)}</b><small>«${esc(p.excerpt)}»</small></span>
-            <span class="prop-why">السبب: ${esc(p.reason)}</span>
-          </label>`).join('')}
+      <div class="auto-note-list">
+        ${n.items.map(i => `<span class="auto-note-item" title="${esc(i.reason)}"><b>${esc(i.marker)}</b><small>${esc(i.reason)}</small></span>`).join('')}
       </div>
+      <small class="muted">الوسوم الآن جزء من النص: عدّلها أو احذفها كأي نص، أو اضغط «تراجع» لإزالتها كلها.</small>
     </div>`;
-  $('#prop-cancel').onclick = () => { state.tagProposals = null; renderProposals(); };
-  $('#prop-apply').onclick = () => {
-    const picked = [...document.querySelectorAll('[data-prop]')].filter(c => c.checked).map(c => Number(c.dataset.prop));
-    /* insert from the end so earlier offsets stay valid */
-    picked.sort((a, b) => (list[b]?.rawPosition || 0) - (list[a]?.rawPosition || 0)).forEach(i => {
-      const p = list[i];
-      if (!p) return;
-      insertMarker(p.marker || `[${p.nameAr}]`, p.rawPosition);
-    });
-    state.tagProposals = null;
-    renderProposals();
-    toast(`أُضيف ${picked.length} وسماً بصيغة [وسم]`, 'ok');
+  const undo = $('#auto-undo');
+  if (undo) undo.onclick = () => {
+    const ed = $('#editor');
+    if (!ed || !state.autoUndo) return;
+    ed.value = state.autoUndo.before;
+    state.draftText = ed.value;
+    state.autoUndo = null; state.autoNote = null;
+    updateCounters(); renderAppliedTags(); renderAutoNote();
+    toast('تم التراجع عن الوسوم المضافة', '');
   };
 }
 
