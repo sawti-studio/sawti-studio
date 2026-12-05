@@ -1,7 +1,26 @@
-import os, re, subprocess, sys, glob, time, json, urllib.request
+"""Vela engine supervisor for Colab.
+
+Runs the VoiceTut-TTS server on :8000, keeps a public tunnel open, and keeps the
+studio pointed at it. Everything happens in one cell, and the cell never exits,
+so a dead tunnel or a dead server is repaired in place instead of waiting for a
+human to press Run all again.
+
+Registration goes to the live Worker (vela-voice-studio.0exjcf.workers.dev) with
+a browser-like User-Agent: Cloudflare answers 403 to the default Python-urllib
+agent from cloud IPs, which is what silently broke every earlier re-registration.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
 
 KEY = os.environ["SAWTI_KEY"]
-WORKER = os.environ.get("SAWTI_WORKER", "https://sawti-studio.0exjcf.workers.dev")
+WORKER = os.environ.get("SAWTI_WORKER", "https://vela-voice-studio.0exjcf.workers.dev")
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+LOCAL = "http://localhost:8000/health"
 
 SRV = r'''
 import base64, io, os, subprocess, tempfile, wave
@@ -42,35 +61,68 @@ def health():
     return {"ok": True}
 '''
 
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
 def sh(cmd):
-    print("+", cmd[:90])
+    print("+", cmd[:100], flush=True)
     subprocess.run(cmd, shell=True)
 
-sh("pip -q install torch torchaudio --index-url https://download.pytorch.org/whl/cu121")
-sh("pip -q install git+https://github.com/k2-fsa/OmniVoice.git")
-sh('pip -q install "voicetut-tts @ git+https://github.com/MohammedAly22/VoiceTuT-TTS.git@44cba00cd3ddb04b5213353e19e960045e332da7"')
-sh("pip -q install fastapi uvicorn soundfile")
 
-for p in glob.glob("/usr/local/lib/python3*/dist-packages/transformers/distributed/pipeline_parallel.py"):
-    s = open(p).read()
-    if "import torch.nn as nn" not in s:
-        open(p, "w").write("import torch.nn as nn\n" + s)
-print(subprocess.run([sys.executable, "-c", "import omnivoice, voicetut_tts; print('imports ok')"],
-                     capture_output=True, text=True).stdout.strip())
+def get(url, timeout=20):
+    try:
+        req = urllib.request.Request(url, headers={"user-agent": UA})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read().decode()[:300]
+    except Exception:
+        return None
 
-open("srv.py", "w").write(SRV)
-env = dict(os.environ, SAWTI_KEY=KEY)
-subprocess.Popen([sys.executable, "-m", "uvicorn", "srv:app", "--host", "0.0.0.0", "--port", "8000"], env=env,
-                 stdout=open("uv.log", "w"), stderr=subprocess.STDOUT)
 
-# Tunnels. trycloudflare rate-limits new quick tunnels (HTTP 429 "Tunnelstore
-# request failed"), which is what took the engine down; so cloudflared is tried
-# first and an ssh tunnel that needs no account is the fallback.
-def try_cloudflared(seconds=30):
-    sh("wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O /tmp/cf.new")
-    sh("mv /tmp/cf.new ./cf")
-    sh("chmod +x ./cf")
-    os.system("nohup ./cf tunnel --url http://localhost:8000 --no-autoupdate > tunnel.log 2>&1 &")
+def register(url):
+    body = json.dumps({"url": url}).encode()
+    try:
+        req = urllib.request.Request(
+            WORKER + "/api/engine/url",
+            data=body,
+            headers={"content-type": "application/json", "x-engine-key": KEY, "user-agent": UA},
+        )
+        with urllib.request.urlopen(req, timeout=25) as r:
+            log("REGISTER", r.read().decode()[:200])
+            return True
+    except Exception as e:
+        log("REGISTER FAILED", e)
+        return False
+
+
+def server_up():
+    return get(LOCAL, 8) is not None
+
+
+def start_server():
+    log("starting uvicorn")
+    open("srv.py", "w").write(SRV)
+    env = dict(os.environ, SAWTI_KEY=KEY)
+    subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "srv:app", "--host", "0.0.0.0", "--port", "8000"],
+        env=env, stdout=open("uv.log", "w"), stderr=subprocess.STDOUT,
+    )
+    for _ in range(60):
+        time.sleep(2)
+        if server_up():
+            log("uvicorn is up")
+            return True
+    log("uvicorn did not come up - see uv.log")
+    return False
+
+
+def try_cloudflared(seconds=45):
+    if not os.path.exists("./cf"):
+        sh("wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/"
+           "cloudflared-linux-amd64 -O /tmp/cf.new && mv /tmp/cf.new ./cf && chmod +x ./cf")
+    sh("pkill -f 'cf tunnel' ; rm -f tunnel.log")
+    subprocess.Popen("nohup ./cf tunnel --url http://localhost:8000 --no-autoupdate > tunnel.log 2>&1 &", shell=True)
     for _ in range(max(1, seconds // 2)):
         time.sleep(2)
         try:
@@ -82,39 +134,69 @@ def try_cloudflared(seconds=30):
     return None
 
 
-def try_localhostrun(seconds=70):
-    os.system("nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
-              "-o ServerAliveInterval=30 -R 80:localhost:8000 nokey@localhost.run > lh.log 2>&1 &")
+def try_localhostrun(seconds=90):
+    """localhost.run prints a dashboard link (admin.localhost.run) as well as the
+    real tunnel, so only a bare random subdomain on lhr.life counts."""
+    sh("pkill -f 'localhost.run' ; rm -f lh.log")
+    subprocess.Popen(
+        "nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
+        "-o ServerAliveInterval=30 -R 80:localhost:8000 nokey@localhost.run > lh.log 2>&1 &",
+        shell=True,
+    )
     for _ in range(max(1, seconds // 2)):
         time.sleep(2)
         try:
-            m = re.search(r"https://[a-z0-9-]+\.(?:lhr\.life|localhost\.run)", open("lh.log").read())
+            m = re.search(r"https://([a-z0-9]{6,})\.lhr\.life", open("lh.log").read())
         except Exception:
             continue
-        if m:
+        if m and m.group(1) != "admin":
             return m.group(0)
     return None
 
 
-url = try_cloudflared(30)
-if not url:
-    print("cloudflared gave no URL, falling back to the ssh tunnel", flush=True)
-    url = try_localhostrun(70)
-if not url:
-    print("NO TUNNEL URL YET - check tunnel.log and lh.log")
-    sys.exit(1)
+def open_tunnel():
+    for attempt in range(2):
+        url = try_cloudflared(45)
+        if not url:
+            log("cloudflared gave no URL (429 is the usual reason), trying the ssh tunnel")
+            url = try_localhostrun(90)
+        if url and get(url + "/health", 30):
+            log("TUNNEL", url)
+            register(url)
+            return url
+        if url:
+            log("tunnel URL did not answer /health:", url)
+        time.sleep(5)
+    return None
 
-open("url.txt", "w").write(url)
-print("TUNNEL", url)
 
-# tell the studio where the engine is, so the URL survives restarts without
-# anyone editing a secret by hand
-try:
-    body = json.dumps({"url": url}).encode()
-    req = urllib.request.Request(WORKER + "/api/engine/url", data=body,
-                                 headers={"content-type": "application/json", "x-engine-key": KEY})
-    print("REGISTER", urllib.request.urlopen(req, timeout=25).read().decode()[:200])
-except Exception as e:
-    print("REGISTER FAILED", e)
+# --- dependencies -----------------------------------------------------------
+sh("pip -q install torch torchaudio --index-url https://download.pytorch.org/whl/cu121")
+sh("pip -q install git+https://github.com/k2-fsa/OmniVoice.git")
+sh('pip -q install "voicetut-tts @ git+https://github.com/MohammedAly22/VoiceTuT-TTS.git@'
+   '44cba00cd3ddb04b5213353e19e960045e332da7"')
+sh("pip -q install fastapi uvicorn soundfile")
+sh("apt-get -qq install -y ffmpeg > /dev/null 2>&1 || true")
 
-print(subprocess.run("curl -s localhost:8000/health", shell=True, capture_output=True, text=True).stdout)
+import glob as _glob
+for p in _glob.glob("/usr/local/lib/python3*/dist-packages/transformers/distributed/pipeline_parallel.py"):
+    s = open(p).read()
+    if "import torch.nn as nn" not in s:
+        open(p, "w").write("import torch.nn as nn\n" + s)
+log("imports:", subprocess.run([sys.executable, "-c", "import omnivoice, voicetut_tts; print('ok')"],
+                               capture_output=True, text=True).stdout.strip() or "FAILED")
+
+# --- supervisor -------------------------------------------------------------
+if not server_up():
+    start_server()
+
+url = open_tunnel()
+while True:
+    time.sleep(45)
+    if not server_up():
+        log("ENGINE PROCESS IS DOWN - restarting uvicorn")
+        start_server()
+    if url and get(url + "/health", 25):
+        continue
+    log("tunnel lost, opening a new one")
+    url = open_tunnel() or url
