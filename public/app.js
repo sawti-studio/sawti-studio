@@ -168,7 +168,7 @@ function quotaMenuHtml() {
         <span class="um-title"><i class="dot"></i>${isEn() ? 'Daily quota balance' : 'رصيد الكوتا اليومي'}</span>
         <span class="um-pill ${unlim ? 'unlim' : 'on'}">${unlim ? (isEn() ? 'Unlimited' : 'غير محدود') : (isEn() ? 'Active' : 'نشط')}</span>
       </div>
-      <div class="um-row"><span>${isEn() ? 'Character balance' : 'الرصيد المتاح (حرف)'}</span><b class="mono">${charsLeft}</b></div>
+      <div class="um-row"><span>${isEn() ? 'Characters left today' : 'باقي لك النهارده'}</span><b class="mono">${unlim ? '∞' : `${fmtNum(q.chars.left)} من ${fmtNum(q.chars.limit)} حرف`}</b></div>
       <div class="bar um-bar"><span style="width:${pct}%"></span></div>
       ${q.gemini.left <= 3 ? `<div class="um-row um-sub warn"><span>${isEn() ? 'Gemini requests left' : 'طلبات Gemini المتبقية'}</span><b class="mono">${q.gemini.left} / ${q.gemini.limit}</b></div>` : ''}
       <div class="um-row um-sub"><span>${isEn() ? 'Daily reset' : 'التجديد اليومي'}</span><b class="mono" id="um-reset">${isEn() ? 'in ' : 'بعد '}${resetIn(q.resetAt)}</b></div>
@@ -199,7 +199,7 @@ function renderUserMenu() {
 function renderChrome() {
   const u = state.me?.user;
   const brand = document.querySelector('.brand strong');
-  if (brand) brand.innerHTML = isEn() ? 'Sawti <em>Studio</em>' : 'صوتي <em>ستوديو</em>';
+  if (brand) brand.innerHTML = 'Vela <em>Voice Studio</em>';
   $('#nav-admin').hidden = !(u && u.role === 'admin');
   const box = $('#user-box');
   if (u) {
@@ -250,7 +250,7 @@ function viewGate() {
   main.innerHTML = `
     <section class="page-head">
       <div>
-        <h1>صوتي ستوديو</h1>
+        <h1>Vela Voice Studio <span style="color:var(--muted);font-size:.62em">· صوتي</span></h1>
         <p>منصة عربية للتعليق الصوتي واستنساخ صوتك مرة واحدة، بأصوات ونبرات تختارها أنت.</p>
       </div>
       <div class="row" style="gap:10px;flex-wrap:wrap">
@@ -626,7 +626,7 @@ function updateCounters() {
     else if (q.unlimited) live.textContent = isEn() ? 'Unlimited account' : 'حساب بلا حدود';
     else {
       const after = q.chars.left - chars;
-      live.textContent = isEn() ? `${fmtNum(q.chars.left)} chars left` : `المتبقي: ${fmtNum(q.chars.left)} حرف`;
+      live.textContent = isEn() ? `${fmtNum(q.chars.left)} of ${fmtNum(q.chars.limit)} characters left today` : `باقي لك ${fmtNum(q.chars.left)} من ${fmtNum(q.chars.limit)} حرف النهارده`;
       live.classList.toggle('over', after < 0);
     }
   }

@@ -262,7 +262,7 @@ const PRIVACY_EN = `
 <p>To delete your account and everything in it, write to nodamohand1@gmail.com from the same address.</p>`;
 const TERMS_AR = `
 <h2>الخدمة</h2>
-<p>صوتي ستوديو يحوّل النص إلى تعليق صوتي بأصوات جاهزة أو بصوتك المستنسخ. التوليد يعمل بمفتاح المحرك الذي تضيفه أنت، وأنت المسؤول عن حدود حسابك عند المزوّد.</p>
+<p>Vela Voice Studio (صوتي) يحوّل النص إلى تعليق صوتي بأصوات جاهزة أو بصوتك المستنسخ. التوليد يعمل بمفتاح المحرك الذي تضيفه أنت، وأنت المسؤول عن حدود حسابك عند المزوّد.</p>
 <h2>الاستنساخ</h2>
 <p>لا تستنسخ إلا صوتك أو صوتاً لديك إذن صريح من صاحبه. مطلوب تسجيل الموافقة بصوت صاحب الصوت قبل الاستنساخ.</p>
 <h2>المحتوى</h2>
@@ -273,7 +273,7 @@ const TERMS_AR = `
 <p>يمكن إيقاف أي حساب يسيء الاستخدام. تحذف حسابك وقتما تشاء كما هو موضح في سياسة الخصوصية.</p>`;
 const TERMS_EN = `
 <h2>The service</h2>
-<p>Sawti Studio turns text into voice-over with ready-made voices or your own cloned voice. Generation runs on the engine key you add, and you are responsible for your limits with that provider.</p>
+<p>Vela Voice Studio (Sawti) turns text into voice-over with ready-made voices or your own cloned voice. Generation runs on the engine key you add, and you are responsible for your limits with that provider.</p>
 <h2>Cloning</h2>
 <p>Clone only your own voice, or a voice you have explicit permission to use. A consent recording in the voice owner's own voice is required before cloning.</p>
 <h2>Content</h2>
@@ -294,7 +294,7 @@ async function route(env, req) {
 
   if (path === '/privacy' || path === '/terms') {
     const isPriv = path === '/privacy';
-    const title = isPriv ? 'سياسة الخصوصية — صوتي ستوديو' : 'شروط الاستخدام — صوتي ستوديو';
+    const title = isPriv ? 'سياسة الخصوصية — Vela Voice Studio (صوتي)' : 'شروط الاستخدام — Vela Voice Studio (صوتي)';
     return new Response(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>body{margin:0;background:#0B0E1D;color:#F5F1EA;font-family:system-ui,'Tajawal',sans-serif;line-height:1.85}
@@ -303,7 +303,7 @@ h2{font-size:17px;margin:26px 0 6px;color:#D4A853}p,li{color:#c9c2b4;font-size:1
 a{color:#B388FF}hr{border:0;border-top:1px solid rgba(168,134,58,.28);margin:40px 0}
 .en{direction:ltr;text-align:left}</style></head>
 <body><div class="wrap"><h1>${title}</h1>
-<p><a href="/">صوتي ستوديو</a> · <a href="${isPriv ? '/terms' : '/privacy'}">${isPriv ? 'شروط الاستخدام' : 'سياسة الخصوصية'}</a></p>
+<p><a href="/">Vela Voice Studio · صوتي</a> · <a href="${isPriv ? '/terms' : '/privacy'}">${isPriv ? 'شروط الاستخدام' : 'سياسة الخصوصية'}</a></p>
 ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TERMS_EN}</div></div></body></html>`,
       { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600' } });
   }
@@ -680,7 +680,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
           engine: await getSetting(env, 'engine', providers.defaultEngine(env)),
           defaultEngine: providers.defaultEngine(env),
           clone_engine: await getSetting(env, 'clone_engine', 'auto'),
-          site_name: await getSetting(env, 'site_name', 'Sawti Studio')
+          site_name: await getSetting(env, 'site_name', 'Vela Voice Studio')
         }
       });
     }

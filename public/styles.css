@@ -289,3 +289,14 @@ html.lang-en .key-banner { flex-direction: row; }
 .ws-main{min-height:520px;display:flex;flex-direction:column}
 .ws-history{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
 .ws-history summary{cursor:pointer;color:var(--muted);font-size:13px}
+
+/* founder block, bottom of the site */
+.founder-block{display:flex;gap:16px;align-items:flex-start;max-width:1120px;margin:34px auto 40px;padding:18px 20px;border:1px solid var(--line);border-radius:var(--r);background:linear-gradient(135deg,rgba(124,58,237,.10),rgba(212,168,83,.06))}
+.founder-photo{width:84px;height:84px;border-radius:50%;object-fit:cover;border:1px solid rgba(212,168,83,.55);flex:0 0 auto}
+.founder-text b{display:block;font-size:16px;color:var(--text)}
+.founder-text small{display:block;color:var(--gold);font-size:12.5px;margin-top:2px}
+.founder-text p{margin:8px 0 10px;color:var(--muted);font-size:13.5px;line-height:1.75;max-width:62ch}
+.founder-links{display:flex;gap:14px;flex-wrap:wrap}
+.founder-links a{font-size:13px;color:var(--lav);border-bottom:1px solid rgba(179,136,255,.35);padding-bottom:1px}
+.founder-links a:hover{color:var(--text);border-color:var(--gold)}
+@media(max-width:640px){.founder-block{flex-direction:column;align-items:center;text-align:center}.founder-links{justify-content:center}}
