@@ -329,7 +329,9 @@ export async function ownTts(env, { text, refB64, refText, speaker, language, nu
   if (refB64) { body.ref_audio_b64 = refB64; if (refText) body.ref_text = refText; }
   else body.speaker = speaker || 'Mohammed';
   if (guidanceScale) body.guidance_scale = guidanceScale;
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const base = String(url).replace(/\/+$/, '');
+  const endpoint = /\/speak$/.test(base) ? base : base + '/speak';
+  const res = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error) {
     const err = new Error('محركنا الخاص: ' + String(data.error || res.status).slice(0, 200));
@@ -392,6 +394,12 @@ function voiceIdFor(env, voice, engine) {
     if (voice.eleven_voice_id) return voice.eleven_voice_id;
     if (voice.fallback_provider === 'elevenlabs' && voice.fallback_voice_id) return voice.fallback_voice_id;
     return env.ELEVENLABS_DEFAULT_VOICE_ID || '';
+  }
+  if (engine === 'voicetut') {
+    /* the self-hosted engine adapts to the stored reference clip, so any
+       voice cloned on it is addressable as 'own' */
+    if (voice.provider === 'voicetut') return own || 'own';
+    return '';
   }
   if (engine === 'minimax') {
     if (ownIsReal) return own;

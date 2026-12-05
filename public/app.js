@@ -1,6 +1,7 @@
 const state = {
   me: null, voices: [], tones: [], history: [],
   selectedVoice: null, selectedTone: null, lastResult: null,
+  lang: 'ar', dialect: 'all', style: 'all', gender: 'all',
   tags: [], tagLibrary: [], tagMode: 'cursor', tagProposals: null, autoNote: null, autoUndo: null,
   adminTab: 'overview', adminData: {}
 };
@@ -19,8 +20,10 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const main = $('#main');
 
 const DIALECTS = [
-  ['all', 'كل اللهجات'], ['eg', 'مصرية'], ['sa', 'سعودية'], ['sham', 'شامية'],
-  ['iq', 'عراقية'], ['ye', 'يمنية'], ['lb', 'لبنانية'], ['msa', 'فصحى']
+  ['all', 'كل اللهجات'], ['eg', 'مصرية'], ['sa', 'سعودية'], ['ae', 'إماراتية'], ['kw', 'كويتية'],
+  ['qa', 'قطرية'], ['bh', 'بحرينية'], ['om', 'عمانية'], ['jo', 'أردنية'], ['lb', 'لبنانية'],
+  ['sy', 'سورية'], ['ps', 'فلسطينية'], ['iq', 'عراقية'], ['ye', 'يمنية'], ['sd', 'سودانية'],
+  ['ly', 'ليبية'], ['tn', 'تونسية'], ['dz', 'جزائرية'], ['ma', 'مغربية'], ['msa', 'فصحى'], ['en', 'إنجليزي']
 ];
 const GENDERS = [['all', 'الكل'], ['male', 'رجالي'], ['female', 'نسائي'], ['child', 'أطفال']];
 const dialectName = code => (DIALECTS.find(d => d[0] === code) || [code, code])[1];
@@ -250,7 +253,7 @@ function viewGate() {
   main.innerHTML = `
     <section class="page-head">
       <div>
-        <h1>Vela Voice Studio <span style="color:var(--muted);font-size:.62em">· صوتي</span></h1>
+        <h1>Vela Voice Studio</h1>
         <p>منصة عربية للتعليق الصوتي واستنساخ صوتك مرة واحدة، بأصوات ونبرات تختارها أنت.</p>
       </div>
       <div class="row" style="gap:10px;flex-wrap:wrap">
@@ -300,12 +303,40 @@ function viewStudio() {
     <div class="ws">
       <aside class="card ws-side">
         <div class="ws-block">
-          <div class="ws-head"><b>الصوت</b><small>${state.voices.length} صوتاً</small></div>
-          <div class="chips" id="dialect-chips">
-            ${DIALECTS.map(([code, label]) => `<button class="chip ${(state.dialect || 'all') === code ? 'on' : ''}" data-dialect="${code}">${label}</button>`).join('')}
-          </div>
-          <div class="chips" id="gender-chips">
-            ${GENDERS.map(([code, label]) => `<button class="chip ${(state.gender || 'all') === code ? 'on' : ''}" data-gender="${code}">${label}</button>`).join('')}
+          <div class="ws-head"><b>${isEn() ? 'Pick a voice' : 'اختار الصوت'}</b><small>${visibleVoices().length} ${isEn() ? 'voices' : 'صوت'}</small></div>
+          <div class="picker">
+            <div class="pick-step">
+              <span class="pick-num">١</span>
+              <div class="pick-body">
+                <b>${isEn() ? 'Language' : 'اللغة'}</b>
+                <div class="chips" id="lang-chips">
+                  ${[['ar', isEn() ? 'Arabic' : 'عربي'], ['en', isEn() ? 'English' : 'إنجليزي']].map(([c, l]) =>
+                    `<button class="chip ${state.lang === c ? 'on' : ''}" data-lang="${c}">${l}</button>`).join('')}
+                </div>
+              </div>
+            </div>
+            <div class="pick-step">
+              <span class="pick-num">٢</span>
+              <div class="pick-body">
+                <b>${isEn() ? 'Dialect' : 'اللهجة'}</b>
+                <div class="chips" id="dialect-chips">
+                  <button class="chip ${state.dialect === 'all' ? 'on' : ''}" data-dialect="all">${isEn() ? 'All' : 'الكل'}</button>
+                  ${dialectsAvailable().map(([code, label, n]) =>
+                    `<button class="chip ${state.dialect === code ? 'on' : ''}" data-dialect="${code}">${esc(label)} <span class="chip-n mono">${n}</span></button>`).join('')}
+                </div>
+              </div>
+            </div>
+            <div class="pick-step">
+              <span class="pick-num">٣</span>
+              <div class="pick-body">
+                <b>${isEn() ? 'Tone' : 'النبرة'}</b>
+                <div class="chips" id="style-chips">
+                  <button class="chip ${state.style === 'all' ? 'on' : ''}" data-style="all">${isEn() ? 'All' : 'الكل'}</button>
+                  ${stylesAvailable().map(([code, label, n]) =>
+                    `<button class="chip ${state.style === code ? 'on' : ''}" data-style="${esc(code)}">${esc(label)} <span class="chip-n mono">${n}</span></button>`).join('')}
+                </div>
+              </div>
+            </div>
           </div>
           <div class="voice-strip" id="voice-grid">${voiceCards()}</div>
         </div>
@@ -368,14 +399,17 @@ function viewStudio() {
       </section>
     </div>`;
 
+  $('#lang-chips').onclick = e => {
+    const b = e.target.closest('[data-lang]'); if (!b) return;
+    state.lang = b.dataset.lang; state.dialect = 'all'; state.style = 'all'; viewStudio();
+  };
   $('#dialect-chips').onclick = e => {
     const b = e.target.closest('[data-dialect]'); if (!b) return;
-    state.dialect = b.dataset.dialect; viewStudio();
+    state.dialect = b.dataset.dialect; state.style = 'all'; viewStudio();
   };
-  const gch = $('#gender-chips');
-  if (gch) gch.onclick = e => {
-    const b = e.target.closest('[data-gender]'); if (!b) return;
-    state.gender = b.dataset.gender; viewStudio();
+  $('#style-chips').onclick = e => {
+    const b = e.target.closest('[data-style]'); if (!b) return;
+    state.style = b.dataset.style; viewStudio();
   };
   $('#voice-grid').onclick = e => {
     const b = e.target.closest('[data-voice]'); if (!b) return;
@@ -596,10 +630,30 @@ function renderResult(out) {
     </div>`;
 }
 
+/* the picker: language -> dialect -> tone, always over voices that exist */
+function langVoices() {
+  return state.voices.filter(v => (state.lang === 'en' ? v.dialect === 'en' : v.dialect !== 'en'));
+}
+function visibleVoices() {
+  return langVoices().filter(v =>
+    (state.dialect === 'all' || v.dialect === state.dialect) &&
+    (state.style === 'all' || (v.style || '') === state.style));
+}
+function dialectsAvailable() {
+  const base = langVoices();
+  const seen = new Map();
+  base.forEach(v => { if (v.dialect) seen.set(v.dialect, (seen.get(v.dialect) || 0) + 1); });
+  return DIALECTS.filter(([c]) => seen.has(c)).map(([c, l]) => [c, l, seen.get(c)]);
+}
+function stylesAvailable() {
+  const base = langVoices().filter(v => state.dialect === 'all' || v.dialect === state.dialect);
+  const seen = new Map();
+  base.forEach(v => { const st = v.style || ''; if (st) seen.set(st, (seen.get(st) || 0) + 1); });
+  return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([st, n]) => [st, st, n]);
+}
+
 function voiceCards() {
-  const d = state.dialect || 'all';
-  const g = state.gender || 'all';
-  const list = state.voices.filter(v => (d === 'all' || v.dialect === d) && (g === 'all' || v.gender === g));
+  const list = visibleVoices();
   if (!list.length) {
     if (g === 'child') return `<div class="empty" style="grid-column:1/-1">لا توجد أصوات أطفال على المحرك الحالي. القسم جاهز، ويُملأ عند إضافة صوت طفل مصمم.</div>`;
     return `<div class="empty" style="grid-column:1/-1">لا أصوات في هذا التصنيف بعد.</div>`;

@@ -248,7 +248,7 @@ const PRIVACY_AR = `
 <h2>المفاتيح</h2>
 <p>كل مفتاح يُشفَّر قبل تخزينه بمفتاح سري على الخادم (AES-256-GCM). لا يُعاد إلى المتصفح ولا يُعرض كاملاً ولا يُكتب في السجلات. نستخدمه فقط لتنفيذ التوليد الذي تطلبه أنت.</p>
 <h2>الصوت</h2>
-<p>يبقى في سجلك حتى تحذفه أنت. لا نستخدمه لتدريب نماذج ولا نشاركه مع أي طرف.</p>
+<p>التعليقات التي تولدها تبقى في سجلك 30 يوماً ثم تُحذف تلقائياً مع ملفاتها. صوتك المستنسخ وعينة التسجيل التي بنيت عليها يبقيان طالما الصوت موجود، ولا يُحذفان مع السجل. لا نستخدم صوتك لتدريب نماذج ولا نشاركه مع أي طرف.</p>
 <h2>الاستخدام والدفع</h2>
 <p>كل مستخدم يستخدم مفتاحه الخاص، وحدود الاستخدام والفاتورة تقع على حسابه عند مزوّد المحرك. لا نبيع بياناتك ولا نشاركها لأغراض تسويقية.</p>
 <h2>الحذف</h2>
@@ -266,7 +266,7 @@ const PRIVACY_EN = `
 <p>To delete your account and everything in it, write to nodamohand1@gmail.com from the same address.</p>`;
 const TERMS_AR = `
 <h2>الخدمة</h2>
-<p>Vela Voice Studio (صوتي) يحوّل النص إلى تعليق صوتي بأصوات جاهزة أو بصوتك المستنسخ. التوليد يعمل بمفتاح المحرك الذي تضيفه أنت، وأنت المسؤول عن حدود حسابك عند المزوّد.</p>
+<p>Vela Voice Studio يحوّل النص إلى تعليق صوتي بأصوات جاهزة أو بصوتك المستنسخ. التوليد يعمل بمفتاح المحرك الذي تضيفه أنت، وأنت المسؤول عن حدود حسابك عند المزوّد.</p>
 <h2>الاستنساخ</h2>
 <p>لا تستنسخ إلا صوتك أو صوتاً لديك إذن صريح من صاحبه. مطلوب تسجيل الموافقة بصوت صاحب الصوت قبل الاستنساخ.</p>
 <h2>المحتوى</h2>
@@ -533,7 +533,8 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
   if (path === '/api/voices' && method === 'GET') {
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
-    const rows = await prep(env, "SELECT * FROM voices WHERE status = 'active' AND (is_library = 1 OR owner_id = ?) ORDER BY is_library DESC, sort ASC, name_ar ASC").all(user.id);
+    /* the account's own voice (its clone) sits at the top of its own library */
+    const rows = await prep(env, "SELECT * FROM voices WHERE status = 'active' AND (is_library = 1 OR owner_id = ?) ORDER BY CASE WHEN owner_id = ? THEN 0 ELSE 1 END ASC, is_library DESC, sort ASC, name_ar ASC").all(user.id, user.id);
     const kk = await keyringFor(env, user);
     return json({
       voices: rows.map(v => voiceRow(v, user.id, (providers.enginePlan(env, v, kk)[0]) || 'demo')),
@@ -616,11 +617,12 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
         tags: appliedTags.map(t => ({ ...t, nameAr: TAG_BY_ID[t.tagId].nameAr })),
         segments: parts.length,
         failover: out.attempts && out.attempts.length ? out.attempts : undefined,
-        remaining: Math.max(0, limit - used - [...clean].length)
+        remaining: user.role === 'admin' ? null : Math.max(0, QUOTA_CHARS - (u.chars || 0) - [...clean].length)
       });
     } catch (e) {
       await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,status,error,tags,created_at)
-                  VALUES(?,?,?,?,?,?,?,?,'error',?,?,?)`)
+                  VALUES(?,?,?,?,?,?,?,?,'error',?,?,?)
+                  ON CONFLICT (id) DO UPDATE SET status = 'error', error = excluded.error`)
         .run(gid, user.id, voice.id, voice.name_ar, '', [...clean].length, tone ? tone.id : null, voice.provider, String(e.message).slice(0, 400), JSON.stringify(appliedTags), now());
       if (e.code === 'provider_limit') {
         const label = e.provider === 'gemini' ? 'Gemini' : e.provider === 'elevenlabs' ? 'ElevenLabs' : 'MiniMax';
@@ -655,8 +657,11 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
     try {
       if (!user.can_clone) return json({ error: 'الاستنساخ غير متاح لحسابك' }, 403);
-      const existing = await prep(env, 'SELECT 1 FROM clones WHERE user_id = ?').get(user.id);
-      if (existing) return json({ error: 'لك صوت مستنسخ واحد بالفعل. الاستنساخ مرة واحدة لكل مستخدم.' }, 409);
+      /* one clone per ordinary account; the owner account is unlimited */
+      if (user.role !== 'admin') {
+        const existing = await prep(env, 'SELECT 1 FROM clones WHERE user_id = ?').get(user.id);
+        if (existing) return json({ error: 'لك صوت مستنسخ واحد بالفعل. الاستنساخ مرة واحدة لكل مستخدم.' }, 409);
+      }
       const form = await req.formData();
       if (String(form.get('consent')) !== 'true') return json({ error: 'يجب تأكيد أن الصوت صوتك وأنك توافق على استخدامه' }, 400);
       const file = form.get('sample');
@@ -900,7 +905,16 @@ async function purgeOldAudio(env) {
     if (g.audio_file) await prep(env, 'DELETE FROM audio_files WHERE id = ?').run(g.audio_file);
     await prep(env, 'DELETE FROM generations WHERE id = ?').run(g.id);
   }
-  await prep(env, 'DELETE FROM audio_files WHERE created_at < ?').run(cutoff);
+  /* a cloned voice and its reference clip stay as long as the voice exists;
+     only generated clips expire */
+  const keep = await prep(env, "SELECT sample_path FROM clones WHERE sample_path LIKE '/audio/%'").all();
+  const keepRows = keep.results || keep || [];
+  const keepIds = new Set(keepRows.map(r => String(r.sample_path).split('/').pop()).filter(Boolean));
+  const oldFiles = await prep(env, 'SELECT id FROM audio_files WHERE created_at < ?').all(cutoff);
+  for (const f of (oldFiles.results || oldFiles || [])) {
+    if (keepIds.has(f.id)) continue;
+    await prep(env, 'DELETE FROM audio_files WHERE id = ?').run(f.id);
+  }
   return { removed: old.length, cutoff };
 }
 

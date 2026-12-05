@@ -78,7 +78,7 @@ export function id(prefix) {
 export function now() { return new Date().toISOString(); }
 
 let readyPromise = null;
-const SCHEMA_VERSION = 'v3';
+const SCHEMA_VERSION = 'v4';
 
 /* The Workers free plan allows 50 subrequests per invocation, and every Neon
    statement is one subrequest. Schema work therefore runs once, guarded by a
