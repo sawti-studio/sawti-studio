@@ -1155,6 +1155,24 @@ export default {
       return json({ error: String(e.message || e) }, 500);
     }
     if (env.ASSETS) {
+      /* Public pages and crawler files are matched before the catch-all, so a
+         crawler asking for XML gets XML and never the app shell. */
+      const STATIC_ROUTES = {
+        '/': '/landing.html',
+        '/en': '/landing-en.html',
+        '/landing': '/landing.html',
+        '/sitemap.xml': '/sitemap.xml',
+        '/robots.txt': '/robots.txt',
+        '/llms.txt': '/llms.txt',
+        '/og-image.png': '/og-image.png'
+      };
+      const target = STATIC_ROUTES[url.pathname];
+      if (target) {
+        const asset = await env.ASSETS.fetch(new Request(new URL(target, url.origin).toString(), { method: 'GET', headers: req.headers }));
+        const out = new Response(asset.body, asset);
+        if (!target.match(/\.(png|xml|txt)$/)) out.headers.set('cache-control', 'no-cache');
+        return out;
+      }
       const res = await env.ASSETS.fetch(req);
       const ct = res.headers.get('content-type') || '';
       if (ct.includes('text/html')) {

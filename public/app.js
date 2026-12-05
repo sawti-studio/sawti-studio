@@ -893,6 +893,29 @@ function viewVoice() {
           <p dir="rtl">«أنا صاحب هذا الصوت، وأوافق على استخدامه لإنشاء نموذج صوتي اصطناعي.»</p>
           <p dir="ltr" class="en">"I am the owner of this voice and I consent to using this voice to create a synthetic voice model."</p>
         </div>
+        <div class="cp" id="cloneProgress" data-lang="ar" hidden>
+          <div class="cp-head">
+            <b class="cp-title">جارٍ استنساخ صوتك</b>
+            <span class="cp-timer" data-cp-timer>00:00</span>
+          </div>
+          <ol class="cp-steps">
+            <li class="cp-step" data-state="pending">
+              <span class="cp-dot" aria-hidden="true"></span>
+              <span class="cp-label"><b>رفع العينة</b><small>ملف واحد، من ١٠ ثوانٍ إلى ٥ دقائق</small></span>
+            </li>
+            <li class="cp-step" data-state="pending">
+              <span class="cp-dot" aria-hidden="true"></span>
+              <span class="cp-label"><b>تدريب الصوت</b><small>جارٍ بناء النموذج… قد يستغرق دقيقة</small></span>
+            </li>
+            <li class="cp-step" data-state="pending">
+              <span class="cp-dot" aria-hidden="true"></span>
+              <span class="cp-label"><b>أول جملة</b><small>نولّد جملة تجريبية لتسمع صوتك</small></span>
+            </li>
+          </ol>
+          <div class="cp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="تقدّم الاستنساخ">
+            <span data-cp-fill style="width:0%"></span>
+          </div>
+        </div>
         <h2>ارفع عينة صوتك</h2>
         <p class="hint">تسجيل واضح، بدون موسيقى أو ضجيج، بلهجتك الطبيعية.</p>
         <div class="drop" id="drop">
@@ -953,11 +976,23 @@ function viewVoice() {
     const btn = $('#clone-btn');
     btn.disabled = true;
     $('#clone-status').textContent = 'جارٍ الاستنساخ… قد يستغرق دقيقة';
+    const panel = document.getElementById('cloneProgress');
+    if (panel && window.VelaCloneProgress) {
+      panel.hidden = false;
+      VelaCloneProgress.init(panel, { startTimer: true });
+      VelaCloneProgress.set(0, 'done');
+      VelaCloneProgress.set(1, 'active', 'جارٍ بناء النموذج… قد يستغرق دقيقة');
+    }
     try {
       await api('/api/clone', { method: 'POST', body: fd });
+      if (panel && window.VelaCloneProgress) {
+        VelaCloneProgress.set(1, 'done');
+        VelaCloneProgress.set(2, 'active', 'بنولّد أول جملة بصوتك');
+      }
       await boot();
       toast('تم استنساخ صوتك', 'ok');
     } catch (e) {
+      if (panel && window.VelaCloneProgress) VelaCloneProgress.set(1, 'error', e.message);
       toast(e.message, 'err');
       $('#clone-status').textContent = '';
       btn.disabled = false;

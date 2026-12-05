@@ -1,0 +1,140 @@
+/* Vela Voice Studio — clone progress panel.
+   Drop-in component for the "your cloned voice" screen.
+   Scoped under .cp- ; reads the tokens from /styles.css.
+   States live on data-state attributes, so the markup alone drives it and
+   the JS is only for convenience.
+
+   Markup contract:
+     <div class="cp" id="cloneProgress" data-lang="ar">
+       <div class="cp-head">
+         <b class="cp-title">جارٍ استنساخ صوتك</b>
+         <span class="cp-timer" data-cp-timer>00:00</span>
+       </div>
+       <ol class="cp-steps">
+         <li class="cp-step" data-state="done">
+           <span class="cp-dot" aria-hidden="true"></span>
+           <span class="cp-label">
+             <b>رفع العينة</b>
+             <small>ملف واحد، ١٠ ثوانٍ إلى ٥ دقائق</small>
+           </span>
+         </li>
+         ...
+       </ol>
+       <div class="cp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+         <span data-cp-fill></span>
+       </div>
+       <p class="cp-foot" data-cp-foot>...</p>
+     </div>
+
+   data-state values: pending | active | done | error
+*/
+
+.cp{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:var(--r-lg);
+  padding:22px 24px;
+  font-family:var(--font);
+  color:var(--ivory);
+  max-width:560px;
+}
+.cp-head{display:flex;align-items:baseline;gap:12px;margin-bottom:18px}
+.cp-title{font-size:16px;font-weight:800}
+.cp-timer{
+  margin-inline-start:auto;
+  font-family:var(--mono);
+  font-size:13px;
+  color:var(--ivory-faint);
+  font-variant-numeric:tabular-nums;
+}
+
+.cp-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.cp-step{
+  display:flex;align-items:flex-start;gap:14px;
+  padding:11px 0;
+  position:relative;
+}
+/* connector line between steps */
+.cp-step:not(:last-child)::after{
+  content:"";
+  position:absolute;
+  inset-inline-start:9px;
+  top:34px;bottom:-2px;
+  width:1px;
+  background:var(--line-2);
+}
+.cp-step[data-state="done"]:not(:last-child)::after{background:rgba(74,222,128,.45)}
+
+.cp-dot{
+  width:19px;height:19px;flex:0 0 auto;border-radius:50%;
+  border:1.5px solid var(--line-2);
+  background:transparent;
+  position:relative;
+  margin-top:4px;
+  transition:border-color .2s, background .2s;
+}
+.cp-step[data-state="active"] .cp-dot{
+  border-color:var(--gold);
+  box-shadow:0 0 0 4px rgba(212,168,83,.14);
+}
+.cp-step[data-state="active"] .cp-dot::after{
+  content:"";
+  position:absolute;inset:2px;
+  border-radius:50%;
+  border:1.5px solid transparent;
+  border-top-color:var(--gold);
+  animation:cp-spin .8s linear infinite;
+}
+.cp-step[data-state="done"] .cp-dot{
+  border-color:transparent;
+  background:rgba(74,222,128,.16);
+}
+.cp-step[data-state="done"] .cp-dot::after{
+  content:"";
+  position:absolute;
+  inset-inline-start:5px;top:1.5px;
+  width:5px;height:10px;
+  border:solid var(--ok);
+  border-width:0 2px 2px 0;
+  transform:rotate(45deg);
+}
+.cp-step[data-state="error"] .cp-dot{
+  border-color:transparent;
+  background:rgba(251,113,133,.18);
+}
+.cp-step[data-state="error"] .cp-dot::after{
+  content:"!";
+  position:absolute;inset:0;
+  display:flex;align-items:center;justify-content:center;
+  color:var(--danger);
+  font-size:12px;font-weight:800;line-height:1;
+}
+
+.cp-label{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cp-label b{font-size:14.5px;font-weight:700;color:var(--ivory-dim);transition:color .2s}
+.cp-label small{font-size:12.5px;color:var(--ivory-faint);line-height:1.5}
+.cp-step[data-state="active"] .cp-label b{color:var(--ivory)}
+.cp-step[data-state="done"] .cp-label b{color:var(--ivory)}
+.cp-step[data-state="error"] .cp-label b{color:var(--danger)}
+.cp-step[data-state="pending"] .cp-label small{opacity:.55}
+
+.cp-bar{
+  height:4px;border-radius:999px;
+  background:var(--panel-2);
+  margin:18px 0 12px;
+  overflow:hidden;
+}
+.cp-bar > span{
+  display:block;height:100%;width:0;
+  border-radius:999px;
+  background:linear-gradient(90deg,var(--violet),var(--gold));
+  transition:width .45s ease;
+}
+
+.cp-foot{margin:0;font-size:12.5px;color:var(--ivory-faint);line-height:1.6}
+
+@keyframes cp-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  .cp-step[data-state="active"] .cp-dot::after{animation:none}
+  .cp-bar > span{transition:none}
+}
