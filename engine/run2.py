@@ -154,18 +154,28 @@ def try_localhostrun(seconds=90):
     return None
 
 
+def wait_health(url, seconds=45):
+    """A fresh quick tunnel prints its hostname before Cloudflare has finished
+    wiring it up, so a single immediate check says nothing. Give it time."""
+    for _ in range(max(1, seconds // 3)):
+        if get(url + "/health", 20):
+            return True
+        time.sleep(3)
+    return False
+
+
 def open_tunnel():
     for attempt in range(2):
         url = try_cloudflared(45)
         if not url:
             log("cloudflared gave no URL (429 is the usual reason), trying the ssh tunnel")
             url = try_localhostrun(90)
-        if url and get(url + "/health", 30):
-            log("TUNNEL", url)
-            register(url)
-            return url
         if url:
-            log("tunnel URL did not answer /health:", url)
+            log("TUNNEL", url)
+            if wait_health(url):
+                register(url)
+                return url
+            log("tunnel URL still not answering /health after 45s:", url)
         time.sleep(5)
     return None
 
