@@ -309,7 +309,7 @@ a{color:#B388FF}hr{border:0;border-top:1px solid rgba(168,134,58,.28);margin:40p
 <body><div class="wrap"><h1>${title}</h1>
 <p><a href="/">Vela Voice Studio · صوتي</a> · <a href="${isPriv ? '/terms' : '/privacy'}">${isPriv ? 'شروط الاستخدام' : 'سياسة الخصوصية'}</a></p>
 ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TERMS_EN}</div></div></body></html>`,
-      { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600' } });
+      { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
   }
 
   /* me */
@@ -895,7 +895,16 @@ export default {
     } catch (e) {
       return json({ error: String(e.message || e) }, 500);
     }
-    if (env.ASSETS) return env.ASSETS.fetch(req);
+    if (env.ASSETS) {
+      const res = await env.ASSETS.fetch(req);
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('text/html')) {
+        const out = new Response(res.body, res);
+        out.headers.set('cache-control', 'no-cache');
+        return out;
+      }
+      return res;
+    }
     return new Response('Not found', { status: 404 });
   }
 };
