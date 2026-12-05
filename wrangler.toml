@@ -8,3 +8,6 @@ binding = "ASSETS"
 
 [vars]
 OWNER_EMAILS = "nodamohand1@gmail.com"
+
+[triggers]
+crons = ["15 3 * * *"]

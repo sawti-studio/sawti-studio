@@ -730,6 +730,11 @@ function viewVoice() {
           <span class="pill ok">${esc(clone.name)}</span>
           <button class="btn primary" id="use-clone">استخدمه في الاستوديو</button>
         </div>
+        ${clone.sampleUrl ? `<div style="margin-top:14px">
+          <p class="hint" style="margin:0 0 6px">عيّنة من صوتك المستنسخ، مولّدة الآن من نفس العينة التي رفعتها:</p>
+          <audio controls preload="none" src="${esc(clone.sampleUrl)}" style="width:100%"></audio>
+          <a class="btn ghost" href="${esc(clone.sampleUrl)}" download style="margin-top:8px">نزّل العينة</a>
+        </div>` : ''}
         <p class="hint" style="margin-top:16px">لتغيير الصوت المستنسخ، تواصل مع إدارة المنصة لإعادة ضبطه.</p>
       </div>` : `
       <div class="card">
@@ -826,7 +831,7 @@ function viewHistory() {
 /* ---------------- admin ---------------- */
 function engineLabel() {
   const e = state.me?.engine || {};
-  const map = { demo: isEn() ? 'Demo' : 'تجريبي', gemini: 'Gemini TTS', elevenlabs: 'ElevenLabs', minimax: 'MiniMax' };
+  const map = { demo: isEn() ? 'Demo' : 'تجريبي', gemini: 'Gemini TTS', elevenlabs: 'ElevenLabs', minimax: 'MiniMax', voicetut: isEn() ? 'VoiceTut-TTS (ours)' : 'محركنا الخاص' };
   const gen = ['gemini', 'elevenlabs', 'minimax'].find(k => e[k] && e[k].ready);
   if (gen) return map[gen];
   return map[state.me?.cloneEngine || 'demo'] || '—';

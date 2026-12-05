@@ -194,6 +194,7 @@ async function cloneEngine(env, kk) {
   const k = providers.keys(env, kk);
   const configured = await getSetting(env, 'clone_engine', 'auto');
   if (configured !== 'auto') return configured;
+  if (k.voicetut) return 'voicetut';
   if (k.elevenlabs) return 'elevenlabs';
   if (k.minimax) return 'minimax';
   return 'demo';
@@ -319,7 +320,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       user: publicUser(user),
       used: uq.chars,
       quota: quotaFor(user, uq),
-      clone: clone ? { id: clone.id, name: clone.name_ar || clone.name, provider: clone.provider, createdAt: clone.created_at } : null,
+      clone: clone ? { id: clone.id, name: clone.name_ar || clone.name, provider: clone.provider, createdAt: clone.created_at, sampleUrl: clone.sample_path ? `/audio/${clone.sample_path}` : null } : null,
       engine: providers.readiness(env, kk),
       keys: await keysmod.listKeys(env, user.id),
       hasKeys: !!(kk.gemini || kk.elevenlabs || kk.minimax),
@@ -547,8 +548,13 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     }
     const voice = await ownsVoice(env, user, body.voiceId);
     if (!voice) return json({ error: 'اختر صوتاً من المكتبة أو صوتك المستنسخ' }, 400);
+    if (voice.provider === 'voicetut' || voice.fallback_provider === 'voicetut') {
+      const ref = await prep(env, 'SELECT b64 FROM ref_audio WHERE user_id = ?').get(voice.owner_id || user.id);
+      if (!ref) return json({ error: 'عينة صوتك المستنسخ غير موجودة. أعد الاستنساخ.' }, 409);
+      voice.ref_b64 = ref.b64;
+    }
     const kk = await keyringFor(env, user);
-    if (!kk.gemini && !kk.elevenlabs && !kk.minimax) {
+    if (!kk.gemini && !kk.elevenlabs && !kk.minimax && !env.SAWTI_TTS_URL) {
       return json({ error: 'أضف مفتاح محرك من الإعدادات أولًا، وبعدها يعمل التوليد.', code: 'no_key' }, 409);
     }
     if (kk.gemini && !kk.elevenlabs && !kk.minimax && u.gem >= 10) {
@@ -574,7 +580,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       const tagsJson = JSON.stringify(appliedTags);
       await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,audio_file,status,ms,tags,created_at)
                   VALUES(?,?,?,?,?,?,?,?,?,'ok',?,?,?)`)
-        .run(gid, user.id, voice.id, voice.name_ar, parsed.raw, [...clean].length, tone ? tone.id : null, out.provider, file, ms, tagsJson, now());
+        .run(gid, user.id, voice.id, voice.name_ar, '', [...clean].length, tone ? tone.id : null, out.provider, file, ms, tagsJson, now());
       return json({
         id: gid, url: `/audio/${file}`, chars: [...clean].length, provider: out.provider, ms,
         tags: appliedTags.map(t => ({ ...t, nameAr: TAG_BY_ID[t.tagId].nameAr })),
@@ -585,7 +591,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     } catch (e) {
       await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,status,error,tags,created_at)
                   VALUES(?,?,?,?,?,?,?,?,'error',?,?,?)`)
-        .run(gid, user.id, voice.id, voice.name_ar, parsed.raw, [...clean].length, tone ? tone.id : null, voice.provider, String(e.message).slice(0, 400), JSON.stringify(appliedTags), now());
+        .run(gid, user.id, voice.id, voice.name_ar, '', [...clean].length, tone ? tone.id : null, voice.provider, String(e.message).slice(0, 400), JSON.stringify(appliedTags), now());
       if (e.code === 'provider_limit') {
         const label = e.provider === 'gemini' ? 'Gemini' : e.provider === 'elevenlabs' ? 'ElevenLabs' : 'MiniMax';
         return json({ error: 'وصلت لحد ' + label + ' لهذا الحساب. ' + (e.detail || ''), code: 'provider_limit', provider: e.provider, detail: e.detail || '' }, 429);
@@ -605,7 +611,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     const rows = await prep(env, 'SELECT * FROM generations WHERE user_id = ? ORDER BY created_at DESC LIMIT 30').all(user.id);
     return json({
       items: rows.map(g => ({
-        id: g.id, text: String(g.text).slice(0, 140), chars: g.chars, voiceName: g.voice_name, provider: g.provider,
+        id: g.id, chars: g.chars, voiceName: g.voice_name, provider: g.provider,
         status: g.status, error: g.error, ms: g.ms, createdAt: g.created_at,
         tags: (() => { try { return JSON.parse(g.tags || '[]').map(t => ({ ...t, nameAr: (TAG_BY_ID[t.tagId] || {}).nameAr || t.tagId })); } catch { return []; } })(),
         url: g.audio_file ? `/audio/${g.audio_file}` : null
@@ -652,7 +658,20 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       await prep(env, `INSERT INTO clones(id,user_id,voice_id,provider,provider_voice_id,sample_path,sample_seconds,consent_at,created_at)
                   VALUES(?,?,?,?,?,?,?,?,?)`)
         .run(id('c'), user.id, voiceId, result.provider, result.providerVoiceId, '', seconds, now(), now());
-      return json({ ok: true, voice: { id: voiceId, nameAr: voiceName, provider: result.provider, fallback: fallback.provider || null } });
+      let samplePath = '';
+      if (result.probeBytes) {
+        const sf = `${id('g')}.wav`;
+        await prep(env, 'INSERT INTO audio_files(id,mime,data,created_at) VALUES(?,?,?,?)')
+          .run(sf, 'audio/wav', providers.bytesToB64(result.probeBytes), now());
+        await prep(env, 'UPDATE clones SET sample_path = ? WHERE user_id = ?').run(sf, user.id);
+        samplePath = `/audio/${sf}`;
+      }
+      if (result.provider === 'voicetut' && result.refB64) {
+        await prep(env, 'INSERT INTO ref_audio(user_id,mime,b64,seconds,created_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET mime=excluded.mime,b64=excluded.b64,seconds=excluded.seconds')
+          .run(user.id, file.type || 'audio/wav', result.refB64, seconds, now());
+        await prep(env, 'UPDATE voices SET dialect=? WHERE id=?').run(String(form.get('lang') || 'eg'), voiceId);
+      }
+      return json({ ok: true, voice: { id: voiceId, nameAr: voiceName, provider: result.provider, fallback: fallback.provider || null }, sampleUrl: samplePath });
     } catch (e) {
       return json({ error: e.message }, 502);
     }
@@ -840,7 +859,27 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
   return null;
 }
 
+const RETENTION_DAYS = 30;
+
+/* 30-day retention: the audio of a generation, the generation row and the
+   clone sample are deleted for every user once they are past the window. */
+async function purgeOldAudio(env) {
+  const cutoff = new Date(Date.now() - RETENTION_DAYS * 86400000).toISOString();
+  const old = await prep(env, 'SELECT id, audio_file FROM generations WHERE created_at < ? LIMIT 500').all(cutoff);
+  for (const g of old) {
+    if (g.audio_file) await prep(env, 'DELETE FROM audio_files WHERE id = ?').run(g.audio_file);
+    await prep(env, 'DELETE FROM generations WHERE id = ?').run(g.id);
+  }
+  await prep(env, 'DELETE FROM audio_files WHERE created_at < ?').run(cutoff);
+  return { removed: old.length, cutoff };
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    await ready(env);
+    const res = await purgeOldAudio(env);
+    console.log('retention purge', JSON.stringify(res));
+  },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {

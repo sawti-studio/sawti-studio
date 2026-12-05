@@ -76,12 +76,13 @@ export function envKeys(env) {
   return {
     gemini: env.GEMINI_API_KEY || env.GOOGLE_API_KEY || '',
     elevenlabs: env.ELEVENLABS_API_KEY || '',
-    minimax: env.MINIMAX_API_KEY || ''
+    minimax: env.MINIMAX_API_KEY || '',
+    voicetut: env.SAWTI_TTS_URL || ''
   };
 }
 export function keys(env, kk) {
   if (!kk) return envKeys(env);
-  return { gemini: kk.gemini || '', elevenlabs: kk.elevenlabs || '', minimax: kk.minimax || '' };
+  return { gemini: kk.gemini || '', elevenlabs: kk.elevenlabs || '', minimax: kk.minimax || '', voicetut: env.SAWTI_TTS_URL || '' };
 }
 export function readiness(env, kk) {
   const k = keys(env, kk);
@@ -89,7 +90,8 @@ export function readiness(env, kk) {
     demo: { ready: true, label: 'المحرك التجريبي (بدون صوت بشري)' },
     gemini: { ready: !!k.gemini, label: 'Gemini TTS — أصوات مكتبة، بدون استنساخ' },
     elevenlabs: { ready: !!k.elevenlabs, label: 'ElevenLabs — استنساخ فوري + 32 لغة' },
-    minimax: { ready: !!k.minimax, label: 'MiniMax — استنساخ سريع + عربية' }
+    minimax: { ready: !!k.minimax, label: 'MiniMax — استنساخ سريع + عربية' },
+    voicetut: { ready: !!k.voicetut, label: 'محركنا الخاص (VoiceTut-TTS) — استنساخ صوتك' }
   };
 }
 
@@ -312,6 +314,31 @@ async function minimaxTts(env, { voiceId, text, tone, tag, delivery, kk }) {
   return { bytes, contentType: 'audio/mpeg' };
 }
 
+/* Our own VoiceTut-TTS instance on Modal: zero-shot cloning, the reference clip
+   rides with every request. The key never leaves the Worker. */
+export async function ownTts(env, { text, refB64, refText, speaker, language, numStep, speed, guidanceScale }) {
+  const url = env.SAWTI_TTS_URL;
+  if (!url) throw new Error('محركنا الخاص غير مربوط');
+  const body = {
+    key: env.SAWTI_TTS_KEY || '',
+    text,
+    language: language || 'ar',
+    num_step: numStep || 32,
+    speed: speed || 1.0
+  };
+  if (refB64) { body.ref_audio_b64 = refB64; if (refText) body.ref_text = refText; }
+  else body.speaker = speaker || 'Mohammed';
+  if (guidanceScale) body.guidance_scale = guidanceScale;
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) {
+    const err = new Error('محركنا الخاص: ' + String(data.error || res.status).slice(0, 200));
+    err.status = res.status;
+    throw err;
+  }
+  return { bytes: b64ToBytes(data.wav_b64), contentType: 'audio/wav', seconds: data.seconds };
+}
+
 async function synthesize(env, { voice, text, tone, tag, kk }) {
   const provider = voice.provider || 'demo';
   const delivery = deliveryFor(tag, tone);
@@ -319,12 +346,24 @@ async function synthesize(env, { voice, text, tone, tag, kk }) {
   if (provider === 'gemini') return geminiTts(env, { voice, text, tone, tag, delivery, kk });
   if (provider === 'elevenlabs') return elevenTts(env, { voiceId: voice.provider_voice_id, text, tone, tag, delivery, kk });
   if (provider === 'minimax') return minimaxTts(env, { voiceId: voice.provider_voice_id, text, tone, tag, delivery, kk });
+  if (provider === 'voicetut') return ownTts(env, {
+    text, refB64: voice.ref_b64, refText: voice.ref_text,
+    language: voice.dialect === 'en' ? 'en' : 'ar',
+    speed: delivery.speed, guidanceScale: tag && tag.guidance ? tag.guidance : 0
+  });
   throw new Error('محرك غير معروف للصوت: ' + provider);
 }
 
 export async function cloneVoice(env, { bytes, filename, name, engine, kk }) {
   if (engine === 'elevenlabs') return { provider: 'elevenlabs', ...(await elevenClone(env, { bytes, filename, name }, kk)) };
   if (engine === 'minimax') return { provider: 'minimax', ...(await minimaxClone(env, { bytes, filename, name }, kk)) };
+  if (engine === 'voicetut') {
+    const b64 = bytesToB64(bytes);
+    /* A clone is only real if it can speak: prove it here, with the clip itself. */
+    const probe = await ownTts(env, { text: 'أهلاً بيك، ده صوتي المستنسخ في ڤيلا فويس ستوديو.', refB64: b64, language: 'ar' });
+    if (!probe || !probe.bytes || probe.bytes.length < 2000) throw new Error('المحرك لم يرجع صوتاً من العينة');
+    return { provider: 'voicetut', providerVoiceId: 'own', refB64: b64, seconds: probe.seconds, probeBytes: probe.bytes };
+  }
   if (engine === 'demo') return { provider: 'demo', providerVoiceId: 'demo-clone-' + Date.now().toString(36) };
   throw new Error(`الاستنساخ يحتاج مفتاح ElevenLabs أو MiniMax. المحرك الحالي: ${engine}`);
 }
@@ -439,6 +478,14 @@ export async function synthesizeTagged(env, { voice, segments, tone, kk }) {
       continue;
     }
     try {
+      if (engine === 'voicetut') {
+        const out = await ownTts(env, {
+          text: parts.map(p => p.text).join(' '),
+          refB64: voice.ref_b64, refText: voice.ref_text,
+          language: voice.lang === 'en' ? 'en' : 'ar'
+        });
+        return { bytes: out.bytes, contentType: 'audio/wav', provider: 'voicetut', attempts, segments: 1 };
+      }
       if (engine === 'gemini') {
         const out = await geminiTtsSegments(env, {
           voice: { ...voice, provider: 'gemini', provider_voice_id: providerVoiceId },

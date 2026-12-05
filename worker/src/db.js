@@ -17,6 +17,8 @@ const SCHEMA = [
     id TEXT PRIMARY KEY, name_ar TEXT NOT NULL, name_en TEXT DEFAULT '', description TEXT DEFAULT '', description_en TEXT DEFAULT '', stability REAL NOT NULL DEFAULT 0.5,
     style REAL NOT NULL DEFAULT 0.4, speed REAL NOT NULL DEFAULT 1.0, pitch REAL NOT NULL DEFAULT 1.0,
     created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ref_audio (
+    user_id TEXT PRIMARY KEY, mime TEXT NOT NULL DEFAULT '', b64 TEXT NOT NULL, seconds REAL DEFAULT 0, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS clones (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, voice_id TEXT NOT NULL, provider TEXT NOT NULL,
     provider_voice_id TEXT NOT NULL, sample_path TEXT DEFAULT '', sample_seconds REAL DEFAULT 0,
