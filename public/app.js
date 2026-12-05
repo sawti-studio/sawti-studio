@@ -1154,8 +1154,8 @@ async function viewAdmin() {
     body.innerHTML = `
       <div class="card">
         <h2>المستخدمون</h2>
-        <p class="hint">${u.users.length} حساباً. الحصة اليومية بالحروف.</p>
-        <table><thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>المفاتيح</th><th>الحصة اليومية</th><th>استنساخ</th><th>الحالة</th><th></th></tr></thead><tbody>
+        <p class="hint">${u.users.length} حساباً. الحصة اليومية ثابتة: ١٠٬٠٠٠ حرف و١٠ توليدات، تتجدد ١٠:٠٠ صباحاً بتوقيت القاهرة. حساب المالك بلا حدود.</p>
+        <table><thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>المفاتيح</th><th>استنساخ</th><th>الحالة</th><th></th></tr></thead><tbody>
         ${u.users.map(x => `<tr>
           <td>${esc(x.name)}</td><td dir="ltr" style="font-size:12px">${esc(x.email)}</td>
           <td><span class="pill ${x.role === 'admin' ? 'ok' : ''}">${x.role === 'admin' ? 'مالك' : 'مستخدم'}</span></td>
@@ -1163,7 +1163,6 @@ async function viewAdmin() {
             const k = x.keys && x.keys[e];
             return `<span class="pill ${k ? (k.ok === false ? 'no' : 'ok') : ''}" title="${esc(e)}">${e === 'gemini' ? 'G' : e === 'elevenlabs' ? 'EL' : 'MM'} ${k ? '✓' : '—'}</span>`;
           }).join(' ')}</td>
-          <td><input type="number" value="${x.dailyChars}" data-quota="${x.id}" style="width:110px;padding:6px 8px" /></td>
           <td><span class="pill ${x.canClone ? 'ok' : 'no'}">${x.canClone ? 'مسموح' : 'ممنوع'}</span></td>
           <td><span class="pill ${x.blocked ? 'no' : 'ok'}">${x.blocked ? 'موقوف' : 'نشط'}</span></td>
           <td class="row">
@@ -1182,10 +1181,6 @@ async function viewAdmin() {
             <td><button class="btn danger" data-reset="${x.userId}">إعادة ضبط</button></td></tr>`).join('')}
         </tbody></table>` : '<div class="empty">لا استنساخات بعد</div>'}
       </div>`;
-    body.querySelectorAll('[data-quota]').forEach(inp => inp.onchange = async () => {
-      await api('/api/admin/users/' + inp.dataset.quota, { method: 'PATCH', body: JSON.stringify({ dailyChars: +inp.value }) }).catch(e => toast(e.message, 'err'));
-      toast('تم تحديث الحصة', 'ok');
-    });
     body.querySelectorAll('[data-toggle-clone]').forEach(b => b.onclick = async () => {
       await api('/api/admin/users/' + b.dataset.toggleClone, { method: 'PATCH', body: JSON.stringify({ canClone: b.dataset.val === '1' }) }).catch(e => toast(e.message, 'err'));
       viewAdmin();
@@ -1214,12 +1209,12 @@ async function viewAdmin() {
         <button class="btn primary" id="s-save">حفظ</button>
       </div>
       <div class="card">
-        <h2>كيف تضيف مفاتيح المحركات</h2>
-        <p class="hint">المفاتيح تُضبط على الخادم كمتغيرات بيئة، ثم يُعاد تشغيل الخدمة.</p>
+        <h2>مفاتيح المحركات</h2>
+        <p class="hint">كل مستخدم يضيف مفتاحه في «الإعدادات» ويُشفَّر في قاعدة البيانات. مفاتيح الخادم (المتغيرات أدناه) تُستخدم كاحتياط لحساب المالك فقط.</p>
         <table><thead><tr><th>المحرك</th><th>المتغير</th><th>ما يفعله</th></tr></thead><tbody>
           <tr><td>ElevenLabs</td><td dir="ltr" class="mono">ELEVENLABS_API_KEY</td><td>استنساخ فوري + توليد بـ ٣٢ لغة</td></tr>
           <tr><td>MiniMax</td><td dir="ltr" class="mono">MINIMAX_API_KEY</td><td>استنساخ سريع + عربية</td></tr>
-          <tr><td>Gemini</td><td dir="ltr" class="mono">GEMINI_API_KEY</td><td>أصوات مكتبة، بدون استنساخ</td></tr>
+          <tr><td>Gemini</td><td dir="ltr" class="mono">GEMINI_API_KEY</td><td>أصوات المكتبة والتوليد. الاستنساخ يحتاج باقة مدفوعة من Google</td></tr>
         </tbody></table>
       </div>`;
     $('#s-save').onclick = async () => {

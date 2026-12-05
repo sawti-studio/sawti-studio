@@ -338,45 +338,6 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     return json({ ok: true, lang });
   }
 
-  /* One-time bridge: a key read inside the browser is posted straight here, so
-     it never passes through a chat, a log or a file. Gated by INGEST_TOKEN and
-     removed again right after the keys are in. */
-  if (path === '/api/_ingest' && method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, x-ingest-token' } });
-  }
-  if (path === '/api/_ingest' && method === 'POST') {
-    const token = req.headers.get('x-ingest-token') || '';
-    if (!env.INGEST_TOKEN || token !== env.INGEST_TOKEN) return json({ error: 'forbidden' }, 403, { 'access-control-allow-origin': '*' });
-    const raw = await req.text().catch(() => '{}');
-    let body = {};
-    try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
-    if (body.setting) {
-      const name = String(body.setting);
-      if (!/^[a-z0-9_]{3,40}$/.test(name)) return json({ error: 'bad setting' }, 400, { 'access-control-allow-origin': '*' });
-      const value = String(body.value || '').trim();
-      if (!value || value.length > 500) return json({ error: 'bad value' }, 400, { 'access-control-allow-origin': '*' });
-      if (name === 'google_client_id_plain') {
-        await setSetting(env, name, value);
-        return json({ ok: true, setting: name, sealed: false, len: value.length }, 200, { 'access-control-allow-origin': '*' });
-      }
-      const sealed = await keysmod.seal(env, value);
-      await setSetting(env, name, JSON.stringify(sealed));
-      return json({ ok: true, setting: name, sealed: true, len: value.length }, 200, { 'access-control-allow-origin': '*' });
-    }
-    const engine = String(body.engine || '');
-    if (!keysmod.ENGINES.includes(engine)) return json({ error: 'unknown engine' }, 400);
-    const key = keysmod.cleanKey(body.key);
-    if (key.length < 12) return json({ error: 'key too short' }, 400);
-    const email = String(body.email || '').toLowerCase();
-    const row = email ? await prep(env, 'SELECT id FROM users WHERE email = ?').get(email) : null;
-    const ownerId = row ? row.id : (email ? 'email:' + email : '');
-    if (!ownerId) return json({ error: 'no owner' }, 400);
-    const test = await keysmod.testKey(engine, key);
-    await keysmod.saveKey(env, ownerId, engine, key);
-    await keysmod.markTest(env, ownerId, engine, test.ok, test.detail);
-    return json({ ok: true, ownerId, engine, test: { ok: test.ok, detail: test.detail } }, 200, { 'access-control-allow-origin': '*' });
-  }
-
   /* per-user engine keys */
   if (path === '/api/me/keys' && method === 'GET') {
     const user = await userFromRequest(env, req);
