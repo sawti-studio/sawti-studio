@@ -23,42 +23,89 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chr
 LOCAL = "http://localhost:8000/health"
 
 SRV = r'''
-import base64, io, os, subprocess, tempfile, wave
+import base64, io, os, subprocess, tempfile, threading, time, traceback, wave
 import numpy as np
-from fastapi import FastAPI, Request
-from voicetut_tts import VoiceTutTTS
+from fastapi import Body, FastAPI
+
 app = FastAPI()
-T = None
+_T = None
+_LOAD_LOCK = threading.Lock()
+_SYNTH_LOCK = threading.Lock()
+_LOAD_SECONDS = None
+
+
+def load_model():
+    """Load once, at startup.
+
+    The first version loaded inside /speak, on the single event loop: a cold
+    request blocked everything for minutes and /health died with it, which made a
+    healthy engine look dead. Loading happens in a background thread at import
+    and is reused by every later request.
+    """
+    global _T, _LOAD_SECONDS
+    if _T is not None:
+        return _T
+    with _LOAD_LOCK:
+        if _T is not None:
+            return _T
+        import torch
+        from voicetut_tts import VoiceTutTTS
+        dev = "cuda" if torch.cuda.is_available() else "cpu"
+        t0 = time.time()
+        _T = VoiceTutTTS.from_pretrained("mohammedaly22/VoiceTut-TTS", device=dev,
+                                         dtype="float16" if dev == "cuda" else "float32")
+        _LOAD_SECONDS = round(time.time() - t0, 1)
+    return _T
+
+
+def _warm():
+    try:
+        load_model()
+    except Exception:
+        traceback.print_exc()
+
+
+threading.Thread(target=_warm, daemon=True).start()
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "model": "loaded" if _T is not None else "cold", "load_seconds": _LOAD_SECONDS}
+
+
 @app.post("/speak")
-async def speak(req: Request):
-    global T
-    d = await req.json()
-    if d.get("key") != os.environ.get("SAWTI_KEY", ""):
+def speak(body: dict = Body(...)):
+    """Sync on purpose: FastAPI runs a plain def in its threadpool, so a long
+    synthesis no longer holds the event loop and /health keeps answering."""
+    if body.get("key") != os.environ.get("SAWTI_KEY", ""):
         return {"error": "unauthorized"}
     ref = None
+    src = None
     try:
-        if d.get("ref_audio_b64"):
-            f = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
-            f.write(base64.b64decode(d["ref_audio_b64"])); f.close()
-            ref = f.name + ".wav"
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f.name, "-ac", "1", "-ar", "24000", ref], check=True)
-        if T is None:
-            import torch
-            dev = "cuda" if torch.cuda.is_available() else "cpu"
-            T = VoiceTutTTS.from_pretrained("mohammedaly22/VoiceTut-TTS", device=dev,
-                                            dtype="float16" if dev == "cuda" else "float32")
-        w = T.synthesize(d["text"], ref_audio=ref, ref_text=d.get("ref_text") or None,
-                         language=d.get("language", "ar"), num_step=int(d.get("num_step", 32)))
+        if body.get("ref_audio_b64"):
+            tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
+            src = tmp.name
+            tmp.write(base64.b64decode(body["ref_audio_b64"])); tmp.close()
+            ref = src + ".wav"
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src,
+                            "-ac", "1", "-ar", "24000", ref], check=True)
+        T = load_model()
+        with _SYNTH_LOCK:
+            w = T.synthesize(body["text"], ref_audio=ref, ref_text=body.get("ref_text") or None,
+                             language=body.get("language", "ar"), num_step=int(body.get("num_step", 32)))
         pcm = (np.clip(w, -1, 1) * 32767).astype("int16").tobytes()
         b = io.BytesIO(); x = wave.open(b, "wb"); x.setnchannels(1); x.setsampwidth(2)
         x.setframerate(T.sampling_rate); x.writeframes(pcm); x.close()
         return {"wav_b64": base64.b64encode(b.getvalue()).decode(), "sr": T.sampling_rate}
     except Exception as e:
-        import traceback
         return {"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-1200:]}
-@app.get("/health")
-def health():
-    return {"ok": True}
+    finally:
+        for p in (ref, src):
+            try:
+                if p and os.path.exists(p):
+                    os.remove(p)
+            except Exception:
+                pass
 '''
 
 
@@ -103,7 +150,10 @@ def server_up():
 def start_server():
     log("starting uvicorn")
     open("srv.py", "w").write(SRV)
-    env = dict(os.environ, SAWTI_KEY=KEY)
+    # HF_HUB_OFFLINE / TRANSFORMERS_OFFLINE are not optional once the models are
+    # cached: without them the process binds the port and then hangs forever inside
+    # a hub call that has no timeout, which looks like a CPU spin but is not.
+    env = dict(os.environ, SAWTI_KEY=KEY, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "srv:app", "--host", "0.0.0.0", "--port", "8000"],
         env=env, stdout=open("uv.log", "w"), stderr=subprocess.STDOUT,

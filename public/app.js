@@ -66,11 +66,32 @@ function toast(msg, kind = '') {
 }
 async function api(path, opts = {}) {
   const langHeader = isEn() ? { 'x-lang': 'en' } : { 'x-lang': 'ar' };
-  const res = await fetch(path, {
-    credentials: 'same-origin',
-    headers: opts.body instanceof FormData ? { ...langHeader } : { 'Content-Type': 'application/json', ...langHeader },
-    ...opts
-  });
+  /* a request that never answers is worse than a request that fails: with a
+     timeout the button always comes back and the text is never lost */
+  const { timeoutMs, ...rest } = opts;
+  let timer = null;
+  if (timeoutMs) {
+    const ctrl = new AbortController();
+    rest.signal = ctrl.signal;
+    timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  }
+  let res;
+  try {
+    res = await fetch(path, {
+      credentials: 'same-origin',
+      headers: rest.body instanceof FormData ? { ...langHeader } : { 'Content-Type': 'application/json', ...langHeader },
+      ...rest
+    });
+  } catch (e) {
+    if (timer) clearTimeout(timer);
+    if (e && e.name === 'AbortError') {
+      const err = new Error(isEn() ? 'The engine took too long to answer.' : 'المحرك أخد وقت أطول من اللازم.');
+      err.code = 'timeout';
+      throw err;
+    }
+    throw e;
+  }
+  if (timer) clearTimeout(timer);
   let data = {};
   try { data = await res.json(); } catch {}
   if (!res.ok) {
@@ -383,6 +404,9 @@ function viewStudio() {
                   ${dialectsAvailable().map(([code, label, n]) =>
                     `<button class="chip ${state.dialect === code ? 'on' : ''}" data-dialect="${code}">${esc(label)} <span class="chip-n mono">${n}</span></button>`).join('')}
                 </div>
+                <p class="hint" style="margin:6px 0 0">${isEn()
+                  ? 'Dialect filters the ready-made voices by their own accent. It does not change the accent of a cloned voice.'
+                  : 'اللهجة بتفلتر الأصوات الجاهزة بنبرتها الأصلية، ومش بتغيّر لهجة الصوت المستنسخ.'}</p>
               </div>
             </div>
             <div class="pick-step">
@@ -991,6 +1015,7 @@ async function generate() {
   try {
     const out = await api('/api/tts', {
       method: 'POST',
+      timeoutMs: 240000,
       body: JSON.stringify({ text, voiceId: state.selectedVoice, toneId: state.selectedTone, speed: state.speed || 1 })
     });
     state.lastResult = out;
@@ -1006,6 +1031,16 @@ async function generate() {
     toast(out.failover && out.failover.length ? 'تم التوليد على محرك الاحتياط' : 'تم التوليد', 'ok');
   } catch (e) {
     const box = document.getElementById('gen-note');
+    if (e.code === 'timeout') {
+      /* the request outlived its window: say so plainly, keep the text, and let
+         the button come back instead of sitting on "generating" forever */
+      if (box) {
+        box.innerHTML = `<div class="notice warn"><span>${isEn()
+          ? 'The engine did not answer in time. Your text is still here — press generate again.'
+          : 'المحرك مجاوبش في الوقت المتوقع. النص موجود زي ما هو، اضغط توليد تاني.'}</span></div>`;
+      }
+      return;
+    }
     if (e.code === 'engine_down') {
       /* one plain line, no technical detail, and the text is never touched */
       engineHold = true;

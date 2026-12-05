@@ -1,0 +1,15 @@
+name = "vela-voice-studio-staging"
+main = "worker/src/index.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# the Worker decides what "/" serves (the public landing, not the app shell)
+run_worker_first = true
+
+[vars]
+OWNER_EMAILS = "nodamohand1@gmail.com"
+# self-hosted clone engine (Colab tunnel); remove to fall back to demo
+CLONE_ENGINE = "voicetut"
+
