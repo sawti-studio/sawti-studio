@@ -212,20 +212,47 @@ export async function cloneVoice(env, { bytes, filename, name, engine }) {
   throw new Error(`الاستنساخ يحتاج مفتاح ElevenLabs أو MiniMax. المحرك الحالي: ${engine}`);
 }
 
+export function engineOrder(env) {
+  const k = keys(env);
+  const def = String(env.DEFAULT_ENGINE || 'elevenlabs').toLowerCase();
+  const rest = ['elevenlabs', 'minimax', 'gemini'].filter(e => e !== def);
+  return [def, ...rest].filter(e => !!k[e]);
+}
+export function defaultEngine(env) {
+  return engineOrder(env)[0] || 'demo';
+}
+function voiceIdFor(env, voice, engine) {
+  if (engine === 'demo') return voice.provider_voice_id;
+  const own = String(voice.provider_voice_id || '');
+  if (voice.provider === engine && own && !own.startsWith('demo-')) return own;
+  if (voice.fallback_provider === engine && voice.fallback_voice_id) return voice.fallback_voice_id;
+  const envKey = engine === 'elevenlabs' ? 'ELEVENLABS_DEFAULT_VOICE_ID'
+    : engine === 'minimax' ? 'MINIMAX_DEFAULT_VOICE_ID' : 'GEMINI_DEFAULT_VOICE_ID';
+  return env[envKey] || '';
+}
+
+/* Plan: the voice's own engine first (when it has a key), then the configured
+   order with ElevenLabs first by default, then the other engine as fallback.
+   The demo tone engine is used only when no key is configured at all, so a real
+   key never silently turns into a tone, and a failure with keys returns an error. */
 export async function synthesizeChain(env, { voice, text, tone }) {
   const attempts = [];
-  const plan = [{ provider: voice.provider, providerVoiceId: voice.provider_voice_id }];
-  if (voice.fallback_provider && voice.fallback_voice_id) {
-    plan.push({ provider: voice.fallback_provider, providerVoiceId: voice.fallback_voice_id });
-  }
-  for (const step of plan) {
-    const target = { ...voice, provider: step.provider, provider_voice_id: step.providerVoiceId };
+  const k = keys(env);
+  const plan = [];
+  if (voice.provider && voice.provider !== 'demo' && k[voice.provider]) plan.push(voice.provider);
+  for (const e of engineOrder(env)) if (!plan.includes(e)) plan.push(e);
+  if (!plan.length) plan.push('demo');
+  for (const engine of plan) {
+    const providerVoiceId = voiceIdFor(env, voice, engine);
+    if (engine !== 'demo' && !providerVoiceId) {
+      attempts.push({ provider: engine, error: 'لا يوجد معرّف صوت لهذا المحرك (اضبطه من لوحة التحكم أو عبر متغير البيئة)' });
+      continue;
+    }
     try {
-      const out = await synthesize(env, { voice: target, text, tone });
-      return { ...out, provider: step.provider, attempts };
+      const out = await synthesize(env, { voice: { ...voice, provider: engine, provider_voice_id: providerVoiceId }, text, tone });
+      return { ...out, provider: engine, attempts };
     } catch (e) {
-      attempts.push({ provider: step.provider, error: String(e.message).slice(0, 240) });
-      if (step.provider !== 'demo' && !keys(env)[step.provider]) attempts[attempts.length - 1].error = 'لا يوجد مفتاح لهذا المحرك';
+      attempts.push({ provider: engine, error: String(e.message).slice(0, 240) });
     }
   }
   const err = new Error(attempts.map(a => `${a.provider}: ${a.error}`).join(' | ') || 'فشل التوليد');

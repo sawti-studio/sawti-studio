@@ -171,7 +171,7 @@ async function route(env, req) {
   /* me */
   if (path === '/api/me' && method === 'GET') {
     const user = await userFromRequest(env, req);
-    if (!user) return json({ user: null, engine: providers.readiness(env), cloneEngine: await cloneEngine(env), demo: true });
+    if (!user) return json({ user: null, engine: providers.readiness(env), cloneEngine: await cloneEngine(env), defaultEngine: providers.defaultEngine(env), demo: true });
     const clone = await prep(env, 'SELECT c.*, v.name_ar, v.name FROM clones c JOIN voices v ON v.id = c.voice_id WHERE c.user_id = ?').get(user.id);
     return json({
       user: publicUser(user),
@@ -179,7 +179,7 @@ async function route(env, req) {
       clone: clone ? { id: clone.id, name: clone.name_ar || clone.name, provider: clone.provider, createdAt: clone.created_at } : null,
       engine: providers.readiness(env),
       cloneEngine: await cloneEngine(env),
-      settings: { engine: await getSetting(env, 'engine', 'demo') }
+      settings: { engine: await getSetting(env, 'engine', providers.defaultEngine(env)) }
     });
   }
 
@@ -337,7 +337,8 @@ async function route(env, req) {
         todayCount: Number(today.c) || 0, todayChars: Number(today.s) || 0,
         engine: providers.readiness(env), cloneEngine: await cloneEngine(env),
         settings: {
-          engine: await getSetting(env, 'engine', 'demo'),
+          engine: await getSetting(env, 'engine', providers.defaultEngine(env)),
+          defaultEngine: providers.defaultEngine(env),
           clone_engine: await getSetting(env, 'clone_engine', 'auto'),
           site_name: await getSetting(env, 'site_name', 'Sawti Studio')
         }

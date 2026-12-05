@@ -26,6 +26,25 @@ npx wrangler deploy --config wrangler.toml
 | `OWNER_EMAILS` | var في `wrangler.toml` | `nodamohand1@gmail.com` — يُرقّى تلقائياً إلى admin عند التسجيل |
 | `AUDIO_IN_DB` | var | مضبوط ضمنياً على Workers: الصوت يُخزَّن في `audio_files` ويُقدَّم من `/audio/<id>.wav` |
 | `ELEVENLABS_API_KEY` / `MINIMAX_API_KEY` / `GEMINI_API_KEY` | secret | مفاتيح محركات الصوت. بدونها يعمل الموقع بالمحرك التجريبي (نغمة، وليس صوتاً بشرياً) |
+| `DEFAULT_ENGINE` | var | `elevenlabs` افتراضياً، ثم `minimax` كاحتياطي |
+| `ELEVENLABS_DEFAULT_VOICE_ID` / `MINIMAX_DEFAULT_VOICE_ID` | var | معرّف الصوت الذي تُنطق به أصوات المكتبة قبل ربط كل صوت بمعرّفه |
+
+## تسلسل المحركات (جاهز، المفتاح هو الناقص فقط)
+
+1. يُجرَّب محرك الصوت نفسه إن كان له مفتاح.
+2. ثم `DEFAULT_ENGINE` (ElevenLabs افتراضياً)، ثم المحرك الآخر كاحتياطي.
+3. المحرك التجريبي يعمل فقط حين لا يوجد أي مفتاح. مع وجود مفتاح لا يتحول الفشل إلى نغمة أبداً: يرجع خطأ واضح، ويُسجَّل في السجل بحالة `error`.
+
+بمجرد وصول مفتاح ElevenLabs:
+
+```bash
+cd sawti
+printf '%s' "$KEY" | npx wrangler secret put ELEVENLABS_API_KEY --config wrangler.toml
+npx wrangler secret put ELEVENLABS_DEFAULT_VOICE_ID --config wrangler.toml   # معرّف صوت من حساب ElevenLabs
+npx wrangler deploy --config wrangler.toml
+```
+
+اختبار التسلسل محلياً بدون أي مفتاح حقيقي: `node worker/test-engines.mjs`.
 
 ## المسارات
 
