@@ -59,6 +59,13 @@ export function segment(text, tags) {
   const list = normalizeTags(tags, clean.length);
   if (!list.length) return [{ text: clean, tag: null, tagId: null, start: 0 }];
   const marks = list.filter(t => t.position < clean.length || clean.length === 0);
+  /* a tag written at the very end (the common case: click a tag with the caret
+     at the end of the text) has no text after it. It still has to do something,
+     so it styles the whole take instead of leaving an empty segment behind. */
+  if (!marks.length) {
+    const t = TAG_BY_ID[list[list.length - 1].tagId];
+    return [{ text: clean, tag: t, tagId: t.id, start: 0 }];
+  }
   const parts = [];
   const first = marks[0];
   if (first.position > 0) parts.push({ text: clean.slice(0, first.position), tag: null, tagId: null, start: 0 });

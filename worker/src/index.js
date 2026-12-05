@@ -858,7 +858,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
         /* Only the words with more than one reading get marked, plus four-digit
            years spelled out; everything else reaches the engine as written. */
         const tuned = parts.map(x => ({ ...x, text: tuneForEngine(x.text) }));
-        const o = await providers.synthesizeTagged(env, { voice, segments: tuned, tone, kk });
+        const o = await providers.synthesizeTagged(env, { voice, segments: tuned, tone, kk, speed: body.speed });
         outs.push(o);
         for (const t of chunkTags) appliedTags.push(t);
       }
@@ -887,10 +887,18 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
         remaining: user.role === 'admin' ? null : Math.max(0, QUOTA_CHARS - (u.chars || 0) - [...clean].length)
       });
     } catch (e) {
-      await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,status,error,tags,created_at)
-                  VALUES(?,?,?,?,?,?,?,?,'error',?,?,?)
-                  ON CONFLICT (id) DO UPDATE SET status = 'error', error = excluded.error`)
-        .run(gid, user.id, voice.id, voice.name_ar, '', [...clean].length, tone ? tone.id : null, voice.provider, String(e.message).slice(0, 400), JSON.stringify(appliedTags), now());
+      /* the failure record must never mask the real error: whatever happens here,
+         the caller still gets the provider's message */
+      try {
+        await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,status,error,tags,created_at)
+                    VALUES(?,?,?,?,?,?,?,?,'error',?,?,?)
+                    ON CONFLICT (id) DO UPDATE SET status = 'error', error = excluded.error`)
+          .run(gid, user.id, voice.id, voice.name_ar, '', [...clean].length, tone ? tone.id : null, voice.provider, String(e.message).slice(0, 400), JSON.stringify(appliedTags), now());
+      } catch (_) { /* ignore */ }
+      const msg = String((e && e.message) || e || '');
+      if (/is not defined|undefined is not/.test(msg)) {
+        return json({ error: 'تعذر توليد الصوت الآن. جرّب تاني بعد لحظات، ولو استمر الخطأ كلّمنا.' }, 502);
+      }
       if (e.code === 'provider_limit') {
         const label = e.provider === 'gemini' ? 'Gemini' : e.provider === 'elevenlabs' ? 'ElevenLabs' : 'MiniMax';
         return json({ error: 'وصلت لحد ' + label + ' لهذا الحساب. ' + (e.detail || ''), code: 'provider_limit', provider: e.provider, detail: e.detail || '' }, 429);

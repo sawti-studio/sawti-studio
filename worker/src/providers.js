@@ -495,7 +495,7 @@ export function mergeWav(list) {
   return out;
 }
 
-export async function synthesizeTagged(env, { voice, segments, tone, kk }) {
+export async function synthesizeTagged(env, { voice, segments, tone, kk, speed }) {
   const attempts = [];
   const parts = (segments && segments.length ? segments : [{ text: '', tag: null }]).filter(p => String(p.text || '').trim());
   if (!parts.length) throw new Error('لا يوجد نص للتوليد');
@@ -513,10 +513,14 @@ export async function synthesizeTagged(env, { voice, segments, tone, kk }) {
     }
     try {
       if (engine === 'voicetut') {
+        /* the speed control on the page wins over the tone default */
+        const delivery = deliveryFor(parts[0] && parts[0].tag, tone);
+        const sp = Number(speed) > 0 ? Number(speed) : (delivery.speed || 1);
         const out = await ownTts(env, {
           text: parts.map(p => p.text).join(' '),
           refB64: voice.ref_b64, refText: voice.ref_text,
-          language: voice.lang === 'en' ? 'en' : 'ar'
+          language: voice.lang === 'en' ? 'en' : 'ar',
+          speed: Math.min(1.5, Math.max(0.6, sp))
         });
         return { bytes: out.bytes, contentType: 'audio/wav', provider: 'voicetut', attempts, segments: 1 };
       }

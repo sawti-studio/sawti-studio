@@ -3,7 +3,7 @@ const state = {
   selectedVoice: null, selectedTone: null, lastResult: null,
   lang: 'ar', dialect: 'all', style: 'all', gender: 'all',
   tags: [], tagLibrary: [], tagMode: 'cursor', tagProposals: null, autoNote: null, autoUndo: null,
-  adminTab: 'overview', adminData: {},
+  adminTab: 'overview', adminData: {}, speed: 1,
   enhanced: null
 };
 
@@ -373,6 +373,11 @@ function viewStudio() {
             ${state.tones.map(t => `<button class="chip ${t.id === state.selectedTone ? 'on' : ''}" data-tone="${t.id}">${esc(tname(t))}</button>`).join('')}
           </div>
           ${tone ? `<p class="hint" style="margin:8px 0 0">${esc(tdesc(tone))}</p>` : ''}
+          <div class="speed-row">
+            <div class="ws-head" style="margin:10px 0 4px"><b>${isEn() ? 'Speed' : 'السرعة'}</b><small id="speed-val">${(state.speed || 1).toFixed(2)}×</small></div>
+            <input id="speed" type="range" min="0.80" max="1.40" step="0.05" value="${(state.speed || 1).toFixed(2)}" style="width:100%">
+            <div class="row" style="justify-content:space-between;font-size:11px;opacity:.7"><span>${isEn() ? 'slower' : 'أبطأ'}</span><span>${isEn() ? 'faster' : 'أسرع'}</span></div>
+          </div>
           ${state.me?.engine?.elevenlabs?.ready && tone ? `<div class="tone-facts" id="tone-facts">
             <div><small>الثبات</small><b class="mono">${tone.stability}</b></div>
             <div><small>التعبير</small><b class="mono">${tone.style}</b></div>
@@ -417,7 +422,7 @@ function viewStudio() {
           <div class="row">
             <button class="btn ghost" id="enhance" type="button">✨ ضبط النص</button>
             <button class="btn ghost" id="clear-text" type="button">مسح</button>
-            <button class="btn primary" id="generate" type="button">توليد التعليق</button>
+            <button class="btn primary" id="generate" type="button">توليد الصوت</button>
           </div>
         </div>
         <div id="result" class="result-slot"></div>
@@ -446,6 +451,14 @@ function viewStudio() {
     const b = e.target.closest('[data-voice]'); if (!b) return;
     state.selectedVoice = b.dataset.voice; viewStudio();
   };
+  const sp = $('#speed');
+  if (sp) {
+    sp.oninput = () => {
+      state.speed = Number(sp.value) || 1;
+      const lab = $('#speed-val'); if (lab) lab.textContent = state.speed.toFixed(2) + '×';
+    };
+    sp.onchange = () => { state.speed = Number(sp.value) || 1; };
+  }
   $('#tone-chips').onclick = e => {
     const b = e.target.closest('[data-tone]'); if (!b) return;
     state.selectedTone = b.dataset.tone; viewStudio();
@@ -568,7 +581,7 @@ function appliedTagsHtml() {
     const before = text.slice(0, t.start);
     const line = before.split('\n').length;
     const after = text.slice(t.end, t.end + 26).trim();
-    const note = state.autoNote && state.autoNote.items.find(x => x.nameAr === t.label || x.name === t.label || x.marker === `[${t.label}]`);
+    const note = state.autoNote && Array.isArray(state.autoNote.items) && state.autoNote.items.find(x => x.nameAr === t.label || x.name === t.label || x.marker === `[${t.label}]`);
     return `<span class="tag-chip" title="${esc(note ? 'السبب: ' + note.reason : t.label)}">
       <b>${esc(t.label)}</b>
       <small>سطر ${line}${after ? ' · «' + esc(after) + (text.length > t.end + 26 ? '…' : '') + '»' : ''}</small>
@@ -799,7 +812,7 @@ function renderResult(out) {
       </div>
       ${out.tags && out.tags.length ? `<div class="tag-row">${out.tags.map(t => `<span class="tag-chip static"><b>${esc(isEn() ? (state.tagLibrary.find(x => x.id === t.tagId) || {}).name || t.nameAr : t.nameAr)}</b></span>`).join('')}</div>` : ''}
       <div class="result-foot">
-        <span>المتبقي من حصتك اليوم ${out.remaining} حرف</span>
+        <span>${out.remaining == null ? 'حصتك غير محدودة' : 'المتبقي من حصتك اليوم ' + out.remaining + ' حرف'}</span>
         ${out.failover && out.failover.length ? '<span class="pill ok">تم التحويل تلقائياً إلى محرك الاحتياط</span>' : ''}
       </div>
     </div>`;
@@ -917,7 +930,7 @@ async function generate() {
   try {
     const out = await api('/api/tts', {
       method: 'POST',
-      body: JSON.stringify({ text, voiceId: state.selectedVoice, toneId: state.selectedTone })
+      body: JSON.stringify({ text, voiceId: state.selectedVoice, toneId: state.selectedTone, speed: state.speed || 1 })
     });
     state.lastResult = out;
     renderResult(out);
@@ -946,7 +959,7 @@ async function generate() {
     if (progTimer) clearInterval(progTimer);
     if (segs > 1 && noteBox && noteBox.querySelector('.gen-progress')) noteBox.innerHTML = '';
     btn.disabled = false;
-    btn.textContent = 'توليد التعليق';
+    btn.textContent = 'توليد الصوت';
   }
 }
 

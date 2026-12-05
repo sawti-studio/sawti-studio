@@ -69,6 +69,8 @@ const DICT = {
   '✨ وسوم تلقائية': '✨ Auto tags',
   'مسح': 'Clear',
   'توليد التعليق': 'Generate voiceover',
+  'توليد الصوت': 'Generate Audio',
+  'حصتك غير محدودة': 'Unlimited quota',
   'آخر ما أنتجته': 'Latest',
   'أحدث خمسة': 'Newest five',
   'تجريبي': 'Demo',
