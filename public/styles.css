@@ -31,6 +31,7 @@
 }
 
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
 body{
@@ -144,7 +145,7 @@ small{font-size:.8rem}
 .user-meta b{display:block;font-size:.84rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .user-meta small{display:block;color:var(--ivory-faint);font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:start}
 .user-menu{
-  position:absolute;bottom:96px;inset-inline:12px;z-index:40;max-height:min(520px,70vh);overflow:auto;
+  position:absolute;bottom:96px;inset-inline:12px;z-index:40;max-height:min(520px,70vh);overflow-y:auto;overflow-x:hidden;
   background:var(--navy-3);border:1px solid var(--line-2);border-radius:var(--r);
   box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;gap:10px;
 }
@@ -366,8 +367,17 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
 .tag-chip.on,.tag-chip.static.on{background:rgba(212,168,83,.16);border-color:rgba(212,168,83,.5);color:#f6e6c4}
 .tag-chip.static{cursor:default}
 .tag-chip b{font-weight:700}
-.tag-add{display:flex;gap:8px;margin-top:8px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .tag-add input{flex:1;padding:8px 11px;font-size:.82rem}
+
+/* segmented control */
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.seg button{
+  border:0;background:transparent;color:var(--ivory-dim);font-family:var(--font);
+  font-size:.74rem;font-weight:700;padding:5px 10px;border-radius:7px;cursor:pointer;transition:.14s;
+}
+.seg button:hover{color:var(--ivory)}
+.seg button.on{background:var(--panel-2);color:#fff;box-shadow:inset 0 0 0 1px var(--line-2)}
 
 /* tone */
 .pill{
