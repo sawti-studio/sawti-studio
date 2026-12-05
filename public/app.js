@@ -429,7 +429,7 @@ function viewStudio() {
             <span>الوسوم</span>
             <i class="chev" aria-hidden="true">›</i>
           </button>
-          <button class="btn ghost sm" id="auto-tags" type="button">✨ وسوم تلقائية</button>
+          <button class="btn ghost sm" id="auto-tags" type="button"><svg class="ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M10 2l1.7 4.9L16.6 8.6 11.7 10.3 10 15.2 8.3 10.3 3.4 8.6 8.3 6.9z"/><path d="M17.5 13.5l.9 2.5 2.5.9-2.5.9-.9 2.5-.9-2.5-2.5-.9 2.5-.9z"/></svg> وسوم تلقائية</button>
         </div>
         <div class="tag-panel" id="tag-panel" hidden>
           <div class="chips" id="tag-library">
@@ -446,7 +446,7 @@ function viewStudio() {
         <div id="gen-note"></div>
 
         <div class="enh-actions">
-          <button class="btn ghost" id="enhance" type="button">✨ ضبط النص</button>
+          <button class="btn ghost" id="enhance" type="button"><svg class="ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><path d="M10 2l1.7 4.9L16.6 8.6 11.7 10.3 10 15.2 8.3 10.3 3.4 8.6 8.3 6.9z"/><path d="M17.5 13.5l.9 2.5 2.5.9-2.5.9-.9 2.5-.9-2.5-2.5-.9 2.5-.9z"/></svg> ضبط النص</button>
           <button class="btn ghost" id="clear-text" type="button">مسح</button>
         </div>
 
@@ -754,7 +754,7 @@ function enhancePanelHtml() {
     return `<div class="card enhance-card enhance-empty">
       <div class="enhance-head">
         <b>${isEn() ? 'Enhanced script' : 'النسخة المضبوطة'}</b>
-        <small>${isEn() ? 'appears here after you press ✨ Enhance Voice' : 'تظهر هنا بعد ما تضغط ✨ ضبط النص'}</small>
+        <small>${isEn() ? 'appears here after you press Enhance text' : 'تظهر هنا بعد ما تضغط ضبط النص'}</small>
       </div>
       <p class="hint" style="margin:0">${isEn() ? 'The rewritten script lands here, and you choose whether to use it or keep yours.' : 'النسخة المضبوطة تظهر هنا، وتختار تستخدمها أو تسيب الأصلية زي ما هي.'}</p>
     </div>`;
@@ -1178,7 +1178,7 @@ function viewClone() {
           <p class="hint">اقرأ فقرة كاملة بصوتك الطبيعي. الميكروفون على بعد ١٥–٢٠ سم، وفي مكان هادي.</p>
           <div class="row">
             <button class="btn primary" id="rec-start" type="button">● ابدأ التسجيل</button>
-            <button class="btn ghost" id="rec-stop" type="button" hidden>■ وقف التسجيل</button>
+            <button class="btn ghost" id="rec-stop" type="button" hidden><svg class="ico" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> وقف التسجيل</button>
             <span class="mono rec-timer" id="rec-timer">00:00</span>
           </div>
           <div id="rec-result" hidden style="margin-top:12px">

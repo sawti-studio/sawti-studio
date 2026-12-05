@@ -508,6 +508,8 @@ Object.assign(DICT, {
   'غير مصرح': 'Not allowed',
   'صوت غير موجود': 'Voice not found',
   /* second pass: strings the first sweep missed */
+  'وسوم تلقائية': 'Auto tags',
+  'وقف التسجيل': 'Stop recording',
   '✨ ضبط النص': '✨ Enhance text',
   'ضبط النص': 'Enhance text',
   'صوت عالٍ وحاد': 'Loud and sharp',

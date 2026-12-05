@@ -771,3 +771,5 @@ h3{font-size:1rem}
 .ring-num{position:relative;font-size:.52rem;letter-spacing:-.2px;direction:ltr;unicode-bidi:isolate;color:var(--ivory);font-variant-numeric:tabular-nums;line-height:1}
 .ring-wrap.full .ring-num{color:#E5484D}
 .ring-wrap:focus .ring-tip,.ring-wrap:active .ring-tip{opacity:1}
+/* inline icons: drawn, not typed, so a font can never turn them into a box */
+.ico{vertical-align:-2px;margin-inline-end:6px;flex:0 0 auto}

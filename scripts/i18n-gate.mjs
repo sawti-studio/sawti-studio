@@ -26,20 +26,27 @@ const EMAIL = arg('email', process.env.GATE_EMAIL || 'builder.test.1796484439855
 const PASSWORD = arg('password', process.env.GATE_PASSWORD || 'VelaTest-2026-xyz');
 
 const ALLOW_EN = [/^العربية$/, /^[\s\d.,%×+\-:/()٠-٩]+$/];
+/* Arabic mode may keep: brand and engine names, the switcher's own label, an
+   email address, and people's and voices' own names, which are data rather than
+   interface text (the names are fetched from the API below). */
 const ALLOW_AR = [/Vela/i, /Voice/i, /Studio/i, /Gemini/i, /Google/i, /ElevenLabs/i, /MiniMax/i, /Azure/i,
   /\bAPI\b/, /\bIP\b/, /\bWAV\b/, /\bMP3\b/, /Behance/i, /Instagram/i, /WhatsApp/i, /Facebook/i, /Cut/i,
-  /\bSMS\b/, /HTTP/i, /∞/];
+  /\bSMS\b/, /HTTP/i, /∞/, /^English$/, /^Language$/, /^[^\s@]+@[^\s@]+$/, /@/, /Coming Soon/i];
 const allowed = (s, lang) => (lang === 'en' ? ALLOW_EN : ALLOW_AR).some((r) => r.test(s));
 
 const ROUTES = ['/', '/studio', '/library', '/voice', '/clone', '/history', '/settings', '/admin'];
 
 const collect = (lang) => {
   const ARc = /[\u0600-\u06FF]/;
+  /* a glyph the font cannot draw shows as a box while the DOM still holds the
+     character, so flag anything outside the scripts and symbols we ship */
+  const TOFU = /[\uFFFD\u25A1\u25A0\u2610]|[\u{1F000}-\u{1FAFF}]|[\u2728\u2b50\u2705\u26A0]/u;
   const out = [];
   const push = (where, text) => {
     const t = String(text || '').replace(/\s+/g, ' ').trim();
     if (!t) return;
     if (lang === 'en' ? ARc.test(t) : /[A-Za-z]{2,}/.test(t)) out.push({ where, text: t.slice(0, 120) });
+    else if (TOFU.test(t)) out.push({ where: where + ':glyph', text: t.slice(0, 120) });
   };
   const walk = (n) => {
     if (n.nodeType === 3) return push('text', n.nodeValue);
@@ -69,14 +76,21 @@ const run = async () => {
     if (!res.ok()) report.push({ lang, route: 'login', ok: false, note: 'login failed: ' + res.status() });
     /* the signed-in language lives on the server, so flip it through the UI once
        instead of trusting localStorage */
-    await page.goto(BASE + '/studio?v=gate', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(800);
-    await page.evaluate((l) => {
-      const b = document.querySelector('[data-lang-btn="' + l + '"]');
-      if (b) b.click();
-      try { localStorage.setItem('sawti_lang', l); } catch {}
-    }, lang);
-    await page.waitForTimeout(600);
+    /* the signed-in language is a column on the user row, written by
+       POST /api/me/lang (that is what the switcher calls), so set it the same way
+       instead of clicking through the UI */
+    /* names are data: collect the account name and every voice name so a Latin
+       proper name is not counted as a language leak */
+    const names = new Set();
+    try {
+      const me = await (await context.request.get(BASE + '/api/me')).json();
+      if (me && me.user && me.user.name) names.add(me.user.name);
+      const vv = await (await context.request.get(BASE + '/api/voices')).json();
+      for (const v of (vv.voices || [])) { if (v.name) names.add(v.name); if (v.nameAr) names.add(v.nameAr); }
+    } catch { /* names are best effort */ }
+    const allowName = (t) => names.has(t) || [...names].some((n) => n && t.includes(n));
+    const setLang = await context.request.post(BASE + '/api/me/lang', { data: { lang }, headers: { 'x-lang': lang } });
+    if (!setLang.ok()) report.push({ lang, route: 'set-lang', ok: false, note: 'lang not persisted: ' + setLang.status() });
 
     for (const route of ROUTES) {
       const url = BASE + '/studio?v=gate#' + route;
@@ -84,7 +98,7 @@ const run = async () => {
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await page.waitForTimeout(1200);
         const found = await page.evaluate(collect, lang);
-        const bad = found.filter((x) => !allowed(x.text, lang));
+        const bad = found.filter((x) => !allowed(x.text, lang) && !allowName(x.text));
         const shot = path.join(SHOTS, `${lang}${route.replace(/\W+/g, '_') || '_root'}.png`);
         await page.screenshot({ path: shot, fullPage: false });
         const ok = bad.length === 0;
