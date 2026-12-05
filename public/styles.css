@@ -157,3 +157,29 @@ th{color:var(--dim);font-weight:600;font-size:11.5px;text-transform:none}
 .picked-voice small{display:block;color:var(--dim);font-size:11px}
 .picked-voice b{display:block;font-size:16px;margin-top:2px}
 .picked-voice span{color:var(--muted);font-size:12px}
+
+/* ---------------- emotion tags ---------------- */
+.tagbar{margin:14px 0 12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02)}
+.tagbar-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.tagbar-head b{display:block;font-size:14px}
+.tagbar-head small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--muted);font-size:12px;padding:7px 12px;cursor:pointer;font-family:inherit}
+.seg button.on{background:linear-gradient(90deg,rgba(34,211,238,.2),rgba(168,85,247,.18));color:#fff}
+.chip.tag-add{font-size:12.5px}
+.tag-applied{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tag-chip{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:99px;border:1px solid rgba(34,211,238,.35);background:rgba(34,211,238,.1);font-size:12px;color:#e6f7ff}
+.tag-chip b{font-weight:700}
+.tag-chip small{color:var(--muted);max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag-chip button{border:0;background:transparent;color:#fecaca;font-size:15px;line-height:1;cursor:pointer;padding:0 2px}
+.tag-chip.static{border-color:rgba(168,85,247,.35);background:rgba(168,85,247,.12);color:#f3e8ff;padding:3px 9px;font-size:11px}
+.tag-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.empty.small{font-size:12px;padding:8px 2px}
+.proposals{margin-top:12px;border:1px solid rgba(168,85,247,.35);border-radius:12px;background:rgba(168,85,247,.06);padding:12px}
+.prop-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.prop-head b{font-size:13px}
+.prop-head small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.prop-list{display:flex;flex-direction:column;gap:8px}
+.prop{display:flex;align-items:center;gap:10px;font-size:12.5px;cursor:pointer}
+.prop input{accent-color:#22d3ee}
+.prop-why{color:var(--muted);font-size:11.5px}

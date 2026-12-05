@@ -1,6 +1,8 @@
 /* Voice engines for the Worker build: demo, Gemini TTS, ElevenLabs, MiniMax.
    Same behaviour as src/providers.js in the Node app, without Node buffers. */
 
+import { deliveryFor } from './tags.js';
+
 export function bytesToB64(bytes) {
   let s = '';
   const chunk = 0x8000;
@@ -85,10 +87,11 @@ export function readiness(env) {
   };
 }
 
-async function geminiTts(env, { voice, text, tone }) {
+async function geminiTts(env, { voice, text, tone, tag }) {
   const model = env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(keys(env).gemini)}`;
-  const style = tone ? `أداء ${tone.name_ar}: ${tone.description}. ` : '';
+  const style = tag ? `اقرأ بأداء ${tag.nameAr} (${tag.hint}). `
+    : tone ? `أداء ${tone.name_ar}: ${tone.description}. ` : '';
   const body = {
     contents: [{ role: 'user', parts: [{ text: style + text }] }],
     generationConfig: {
@@ -120,16 +123,19 @@ async function elevenClone(env, { bytes, filename, name }) {
   return { providerVoiceId: data.voice_id };
 }
 
-async function elevenTts(env, { voiceId, text, tone }) {
+async function elevenTts(env, { voiceId, text, tone, tag, delivery }) {
   const model = env.ELEVEN_TTS_MODEL || 'eleven_multilingual_v2';
+  const d = delivery || deliveryFor(tag, tone);
+  const supportsAudioTags = /v3/i.test(model);
+  const spoken = tag && supportsAudioTags ? `[${tag.elTag}] ${text}` : text;
   const body = {
-    text, model_id: model,
+    text: spoken, model_id: model,
     voice_settings: {
-      stability: tone ? tone.stability : 0.5,
+      stability: d.stability,
       similarity_boost: 0.8,
-      style: tone ? tone.style : 0.4,
+      style: d.style,
       use_speaker_boost: true,
-      speed: tone ? tone.speed : 1.0
+      speed: d.speed
     }
   };
   const res = await fetch(`${ELEVEN_BASE}/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
@@ -170,16 +176,19 @@ async function minimaxClone(env, { bytes, filename, name }) {
   return { providerVoiceId: voiceId };
 }
 
-async function minimaxTts(env, { voiceId, text, tone }) {
+async function minimaxTts(env, { voiceId, text, tone, tag, delivery }) {
+  const d = delivery || deliveryFor(tag, tone);
+  const voiceSetting = {
+    voice_id: voiceId,
+    speed: Math.min(2, Math.max(0.5, d.speed)),
+    vol: 1,
+    pitch: Math.round((d.pitch - 1) * 12)
+  };
+  if (tag && tag.emotion) voiceSetting.emotion = tag.emotion;
   const body = {
     model: env.MINIMAX_TTS_MODEL || 'speech-2.8-hd',
     text, stream: false, language_boost: 'Arabic',
-    voice_setting: {
-      voice_id: voiceId,
-      speed: tone ? Math.min(2, Math.max(0.5, tone.speed)) : 1,
-      vol: 1,
-      pitch: tone ? Math.round((tone.pitch - 1) * 12) : 0
-    },
+    voice_setting: voiceSetting,
     audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 }
   };
   const res = await fetch(`${MINIMAX_BASE}/t2a_v2`, {
@@ -196,12 +205,13 @@ async function minimaxTts(env, { voiceId, text, tone }) {
   return { bytes, contentType: 'audio/mpeg' };
 }
 
-async function synthesize(env, { voice, text, tone }) {
+async function synthesize(env, { voice, text, tone, tag }) {
   const provider = voice.provider || 'demo';
-  if (provider === 'demo') return demoWav(text, { gender: voice.gender, speed: tone?.speed, pitch: tone?.pitch });
-  if (provider === 'gemini') return geminiTts(env, { voice, text, tone });
-  if (provider === 'elevenlabs') return elevenTts(env, { voiceId: voice.provider_voice_id, text, tone });
-  if (provider === 'minimax') return minimaxTts(env, { voiceId: voice.provider_voice_id, text, tone });
+  const delivery = deliveryFor(tag, tone);
+  if (provider === 'demo') return demoWav(text, { gender: voice.gender, speed: delivery.speed, pitch: delivery.pitch });
+  if (provider === 'gemini') return geminiTts(env, { voice, text, tone, tag, delivery });
+  if (provider === 'elevenlabs') return elevenTts(env, { voiceId: voice.provider_voice_id, text, tone, tag, delivery });
+  if (provider === 'minimax') return minimaxTts(env, { voiceId: voice.provider_voice_id, text, tone, tag, delivery });
   throw new Error('محرك غير معروف للصوت: ' + provider);
 }
 
@@ -235,22 +245,86 @@ function voiceIdFor(env, voice, engine) {
    order with ElevenLabs first by default, then the other engine as fallback.
    The demo tone engine is used only when no key is configured at all, so a real
    key never silently turns into a tone, and a failure with keys returns an error. */
-export async function synthesizeChain(env, { voice, text, tone }) {
-  const attempts = [];
+export function enginePlan(env, voice) {
   const k = keys(env);
   const plan = [];
   if (voice.provider && voice.provider !== 'demo' && k[voice.provider]) plan.push(voice.provider);
   for (const e of engineOrder(env)) if (!plan.includes(e)) plan.push(e);
   if (!plan.length) plan.push('demo');
-  for (const engine of plan) {
+  return plan;
+}
+
+function concatBytes(list) {
+  const total = list.reduce((n, b) => n + b.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const b of list) { out.set(b, off); off += b.length; }
+  return out;
+}
+
+function wavParts(bytes) {
+  if (!bytes || bytes.length < 44) return null;
+  if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'RIFF') return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let off = 12, fmt = null, data = null;
+  while (off + 8 <= bytes.length) {
+    const id = String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
+    const size = dv.getUint32(off + 4, true);
+    if (id === 'fmt ') fmt = bytes.subarray(off + 8, off + 8 + size);
+    if (id === 'data') { data = bytes.subarray(off + 8, Math.min(bytes.length, off + 8 + size)); break; }
+    off += 8 + size + (size % 2);
+  }
+  return fmt && data ? { fmt, data } : null;
+}
+
+/* One WAV from several tagged segments: same format, PCM joined in order. */
+export function mergeWav(list) {
+  const parts = list.map(wavParts);
+  if (parts.some(p => !p)) return null;
+  const fmt = parts[0].fmt;
+  const pcm = concatBytes(parts.map(p => p.data));
+  const out = new Uint8Array(44 - 16 + fmt.length + 8 + pcm.length);
+  const dv = new DataView(out.buffer);
+  const put = (o, t) => { for (let i = 0; i < t.length; i++) out[o + i] = t.charCodeAt(i); };
+  put(0, 'RIFF'); dv.setUint32(4, out.length - 8, true); put(8, 'WAVE');
+  put(12, 'fmt '); dv.setUint32(16, fmt.length, true); out.set(fmt, 20);
+  const dataAt = 20 + fmt.length;
+  put(dataAt, 'data'); dv.setUint32(dataAt + 4, pcm.length, true); out.set(pcm, dataAt + 8);
+  return out;
+}
+
+export async function synthesizeTagged(env, { voice, segments, tone }) {
+  const attempts = [];
+  const parts = (segments && segments.length ? segments : [{ text: '', tag: null }]).filter(p => String(p.text || '').trim());
+  if (!parts.length) throw new Error('لا يوجد نص للتوليد');
+  for (const engine of enginePlan(env, voice)) {
     const providerVoiceId = voiceIdFor(env, voice, engine);
     if (engine !== 'demo' && !providerVoiceId) {
       attempts.push({ provider: engine, error: 'لا يوجد معرّف صوت لهذا المحرك (اضبطه من لوحة التحكم أو عبر متغير البيئة)' });
       continue;
     }
     try {
-      const out = await synthesize(env, { voice: { ...voice, provider: engine, provider_voice_id: providerVoiceId }, text, tone });
-      return { ...out, provider: engine, attempts };
+      const rendered = [];
+      for (const part of parts) {
+        rendered.push(await synthesize(env, {
+          voice: { ...voice, provider: engine, provider_voice_id: providerVoiceId },
+          text: part.text, tone, tag: part.tag
+        }));
+      }
+      const contentType = rendered[0].contentType;
+      if (rendered.every(r => r.contentType === contentType)) {
+        const bytes = contentType.includes('wav')
+          ? mergeWav(rendered.map(r => r.bytes))
+          : concatBytes(rendered.map(r => r.bytes));
+        if (bytes) return { bytes, contentType, provider: engine, attempts, segments: parts.length };
+      }
+      /* Mixed containers from one engine should not happen; render in one pass
+         with the first tag rather than serving a broken file. */
+      const whole = await synthesize(env, {
+        voice: { ...voice, provider: engine, provider_voice_id: providerVoiceId },
+        text: parts.map(p => p.text).join(''), tone, tag: parts.find(p => p.tag)?.tag || null
+      });
+      return { ...whole, provider: engine, attempts, segments: 1, mixed: true };
     } catch (e) {
       attempts.push({ provider: engine, error: String(e.message).slice(0, 240) });
     }
@@ -258,4 +332,8 @@ export async function synthesizeChain(env, { voice, text, tone }) {
   const err = new Error(attempts.map(a => `${a.provider}: ${a.error}`).join(' | ') || 'فشل التوليد');
   err.attempts = attempts;
   throw err;
+}
+
+export async function synthesizeChain(env, { voice, text, tone }) {
+  return synthesizeTagged(env, { voice, segments: [{ text, tag: null }], tone });
 }

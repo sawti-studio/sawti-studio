@@ -1,6 +1,7 @@
 const state = {
   me: null, voices: [], tones: [], history: [],
   selectedVoice: null, selectedTone: null, lastResult: null,
+  tags: [], tagLibrary: [], tagMode: 'cursor', tagProposals: null,
   adminTab: 'overview', adminData: {}
 };
 
@@ -86,17 +87,18 @@ async function logout() {
 async function boot() {
   state.me = await api('/api/me');
   if (state.me.user) {
-    const [v, t, h] = await Promise.all([api('/api/voices'), api('/api/tones'), api('/api/history')]);
+    const [v, t, h, g] = await Promise.all([api('/api/voices'), api('/api/tones'), api('/api/history'), api('/api/tags')]);
     state.voices = v.voices;
     state.tones = t.tones;
     state.history = h.items;
+    state.tagLibrary = g.tags || [];
     if (!state.selectedVoice) {
       const mine = state.voices.find(x => x.mine);
       state.selectedVoice = (mine || state.voices[0] || {}).id || null;
     }
     if (!state.selectedTone) state.selectedTone = (state.tones[0] || {}).id || null;
   } else {
-    state.voices = []; state.tones = []; state.history = [];
+    state.voices = []; state.tones = []; state.history = []; state.tagLibrary = [];
   }
   renderChrome();
   route();
@@ -205,6 +207,28 @@ function viewStudio() {
     <div class="card">
       <h2>٣. النص والتوليد</h2>
       <p class="hint">حتى ٣٠٠٠ حرف في المرة. العربية الفصحى واللهجات مدعومة حسب الصوت.</p>
+
+      <div class="tagbar">
+        <div class="tagbar-head">
+          <div>
+            <b>وسوم المشاعر</b>
+            <small>تُغيّر الأداء فقط، ولا تُقرأ في الصوت أبداً</small>
+          </div>
+          <div class="row">
+            <div class="seg" id="tag-mode">
+              <button type="button" data-mode="cursor" class="${state.tagMode === 'cursor' ? 'on' : ''}">عند المؤشر</button>
+              <button type="button" data-mode="line" class="${state.tagMode === 'line' ? 'on' : ''}">بداية السطر</button>
+            </div>
+            <button class="btn ghost" id="auto-tags" type="button">✨ وسوم تلقائية</button>
+          </div>
+        </div>
+        <div class="chips" id="tag-library">
+          ${state.tagLibrary.map(t => `<button type="button" class="chip tag-add" data-tag="${t.id}" title="${esc(t.hint)}">${esc(t.nameAr)}</button>`).join('')}
+        </div>
+        <div class="tag-applied" id="tag-applied">${appliedTagsHtml()}</div>
+        <div id="tag-proposals"></div>
+      </div>
+
       <textarea class="editor" id="editor" placeholder="اكتب هنا النص الذي تريد سماعه بصوت ${esc(v ? v.nameAr : 'مختار')}..."></textarea>
       <div class="editor-foot">
         <span class="mono" id="counters">٠ حرفاً · ٠ كلمة · ٠ ثانية تقريباً</span>
@@ -237,10 +261,187 @@ function viewStudio() {
   const ed = $('#editor');
   ed.addEventListener('input', updateCounters);
   if (state.draftText) { ed.value = state.draftText; updateCounters(); }
-  ed.addEventListener('input', () => { state.draftText = ed.value; });
-  $('#clear-text').onclick = () => { ed.value = ''; state.draftText = ''; updateCounters(); };
+  ed.addEventListener('input', () => {
+    state.draftText = ed.value;
+    renderAppliedTags();
+  });
+  $('#tag-mode').onclick = e => {
+    const b = e.target.closest('[data-mode]'); if (!b) return;
+    state.tagMode = b.dataset.mode;
+    document.querySelectorAll('#tag-mode button').forEach(x => x.classList.toggle('on', x.dataset.mode === state.tagMode));
+  };
+  $('#tag-library').onclick = e => {
+    const b = e.target.closest('[data-tag]'); if (!b) return;
+    addTag(b.dataset.tag);
+  };
+  $('#tag-applied').onclick = e => {
+    const b = e.target.closest('[data-remove]'); if (!b) return;
+    removeMarker(Number(b.dataset.remove));
+  };
+  $('#auto-tags').onclick = autoTags;
+  if (state.tagProposals) renderProposals();
+  $('#clear-text').onclick = () => { ed.value = ''; state.draftText = ''; updateCounters(); renderAppliedTags(); };
   $('#generate').onclick = generate;
   if (state.lastResult) renderResult(state.lastResult);
+}
+
+function tagName(id) {
+  const t = state.tagLibrary.find(x => x.id === id);
+  return t ? t.nameAr : id;
+}
+
+const TAG_MARKER = /\[([^\[\]]{1,24})\]/g;
+
+function tagByName(label) {
+  const t = String(label || '').trim();
+  return state.tagLibrary.find(x => x.nameAr === t) || state.tagLibrary.find(x => x.id.toLowerCase() === t.toLowerCase()) || null;
+}
+
+function editorTagTokens(text) {
+  const out = [];
+  TAG_MARKER.lastIndex = 0;
+  let m;
+  while ((m = TAG_MARKER.exec(text))) {
+    const tag = tagByName(m[1]);
+    out.push({ label: m[1], known: !!tag, tagId: tag ? tag.id : null, start: m.index, end: m.index + m[0].length });
+  }
+  return out;
+}
+
+function appliedTagsHtml() {
+  const ed = $('#editor');
+  const text = ed ? ed.value : (state.draftText || '');
+  const tokens = editorTagTokens(text).filter(t => t.known);
+  if (!tokens.length) {
+    return `<div class="empty small">لا وسوم في النص. اضغط وسماً من الأعلى ليُكتب في موضع المؤشر بصيغة [وسم]، أو استخدم «وسوم تلقائية».</div>`;
+  }
+  return tokens.map((t, i) => {
+    const before = text.slice(0, t.start);
+    const line = before.split('\n').length;
+    const after = text.slice(t.end, t.end + 26).trim();
+    return `<span class="tag-chip">
+      <b>${esc(t.label)}</b>
+      <small>سطر ${line}${after ? ' · «' + esc(after) + (text.length > t.end + 26 ? '…' : '') + '»' : ''}</small>
+      <button type="button" data-remove="${i}" title="إزالة الوسم من النص">×</button>
+    </span>`;
+  }).join('');
+}
+
+function renderAppliedTags() {
+  const box = $('#tag-applied');
+  if (box) box.innerHTML = appliedTagsHtml();
+}
+
+function insertPosition(ed) {
+  const text = ed.value;
+  const pos = ed.selectionStart == null ? text.length : ed.selectionStart;
+  if (state.tagMode === 'line') {
+    const lineStart = text.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
+    let i = lineStart;
+    while (i < text.length && /\s/.test(text[i])) i++;
+    return i;
+  }
+  return pos;
+}
+
+function insertMarker(marker, at) {
+  const ed = $('#editor');
+  if (!ed) return;
+  const pos = Math.max(0, Math.min(ed.value.length, at == null ? insertPosition(ed) : at));
+  const before = ed.value.slice(0, pos);
+  const after = ed.value.slice(pos);
+  const glue = before.length && !/\s$/.test(before) ? ' ' : '';
+  ed.value = before + glue + marker + ' ' + after;
+  const caret = pos + glue.length + marker.length + 1;
+  ed.focus();
+  ed.setSelectionRange(caret, caret);
+  state.draftText = ed.value;
+  updateCounters();
+  renderAppliedTags();
+}
+
+function addTag(tagId) {
+  const tag = state.tagLibrary.find(t => t.id === tagId);
+  if (!tag) return;
+  insertMarker(`[${tag.nameAr}]`);
+  toast(`أُضيف وسم [${tag.nameAr}] إلى النص`, 'ok');
+}
+
+function removeMarker(index) {
+  const ed = $('#editor');
+  if (!ed) return;
+  const tokens = editorTagTokens(ed.value).filter(t => t.known);
+  const t = tokens[index];
+  if (!t) return;
+  ed.value = ed.value.slice(0, t.start) + ed.value.slice(t.end).replace(/^\s/, '');
+  state.draftText = ed.value;
+  updateCounters();
+  renderAppliedTags();
+}
+
+async function autoTags() {
+  const ed = $('#editor');
+  const text = ed.value.trim();
+  if (text.length < 2) return toast('اكتب نصاً أولاً', 'err');
+  const btn = $('#auto-tags');
+  btn.disabled = true; btn.textContent = 'يحلّل النص…';
+  try {
+    const out = await api('/api/tags/auto', { method: 'POST', body: JSON.stringify({ text: ed.value }) });
+    state.tagProposals = out.proposals || [];
+    if (!state.tagProposals.length) {
+      toast('لم أجد إشارات انفعال واضحة. النص يبدو محايداً.', '');
+      renderProposals();
+      return;
+    }
+    renderProposals();
+    toast(`${state.tagProposals.length} اقتراحاً — راجعها ثم طبّق`, 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = '✨ وسوم تلقائية';
+  }
+}
+
+function renderProposals() {
+  const box = $('#tag-proposals');
+  if (!box) return;
+  const list = state.tagProposals;
+  if (!list) { box.innerHTML = ''; return; }
+  if (!list.length) {
+    box.innerHTML = `<div class="proposals"><div class="prop-head"><b>لا اقتراحات</b><small>لم أجد كلمات انفعال واضحة في النص.</small></div></div>`;
+    return;
+  }
+  box.innerHTML = `
+    <div class="proposals">
+      <div class="prop-head">
+        <div><b>اقتراحات من تحليل النص</b><small>لن يُطبَّق شيء قبل موافقتك. عدّل الاختيار ثم طبّق.</small></div>
+        <div class="row">
+          <button class="btn ghost" type="button" id="prop-cancel">إلغاء</button>
+          <button class="btn primary" type="button" id="prop-apply">طبّق المحدد</button>
+        </div>
+      </div>
+      <div class="prop-list">
+        ${list.map((p, i) => `
+          <label class="prop">
+            <input type="checkbox" data-prop="${i}" checked />
+            <span class="tag-chip"><b>${esc(p.nameAr)}</b><small>«${esc(p.excerpt)}»</small></span>
+            <span class="prop-why">السبب: ${esc(p.reason)}</span>
+          </label>`).join('')}
+      </div>
+    </div>`;
+  $('#prop-cancel').onclick = () => { state.tagProposals = null; renderProposals(); };
+  $('#prop-apply').onclick = () => {
+    const picked = [...document.querySelectorAll('[data-prop]')].filter(c => c.checked).map(c => Number(c.dataset.prop));
+    /* insert from the end so earlier offsets stay valid */
+    picked.sort((a, b) => (list[b]?.rawPosition || 0) - (list[a]?.rawPosition || 0)).forEach(i => {
+      const p = list[i];
+      if (!p) return;
+      insertMarker(p.marker || `[${p.nameAr}]`, p.rawPosition);
+    });
+    state.tagProposals = null;
+    renderProposals();
+    toast(`أُضيف ${picked.length} وسماً بصيغة [وسم]`, 'ok');
+  };
 }
 
 function renderResult(out) {
@@ -257,6 +458,7 @@ function renderResult(out) {
         <a class="btn ghost" href="${out.url}" download>تنزيل الملف</a>
       </div>
       <audio controls autoplay src="${out.url}"></audio>
+      ${out.tags && out.tags.length ? `<div class="tag-row">${out.tags.map(t => `<span class="tag-chip static"><b>${esc(t.nameAr)}</b></span>`).join('')}</div>` : ''}
       <div class="result-foot">
         <span>المتبقي من حصتك اليوم ${out.remaining} حرف</span>
         ${out.failover && out.failover.length ? '<span class="pill ok">تم التحويل تلقائياً إلى محرك الاحتياط</span>' : ''}
@@ -321,6 +523,7 @@ function historyList(items, compact) {
       <div style="flex:1;min-width:0">
         <div class="htext">${esc(h.text)}</div>
         <div class="hmeta">${esc(h.voiceName || '')} · ${h.chars} حرفاً · ${new Date(h.createdAt).toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}${h.status === 'error' ? ' · فشل' : ''}</div>
+        ${h.tags && h.tags.length ? `<div class="tag-row">${h.tags.map(t => `<span class="tag-chip static"><b>${esc(t.nameAr)}</b></span>`).join('')}</div>` : ''}
       </div>
       ${h.url ? `<audio controls preload="none" src="${h.url}" style="width:${compact ? 150 : 220}px"></audio>` : ''}
     </div>`).join('')}</div>`;

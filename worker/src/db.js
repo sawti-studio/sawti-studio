@@ -24,7 +24,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS generations (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, voice_id TEXT, voice_name TEXT, text TEXT NOT NULL,
     chars INTEGER NOT NULL, tone_id TEXT, provider TEXT NOT NULL, audio_file TEXT, status TEXT NOT NULL,
-    error TEXT, ms INTEGER DEFAULT 0, created_at TEXT NOT NULL)`,
+    error TEXT, ms INTEGER DEFAULT 0, tags TEXT DEFAULT '[]', created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS audio_files (
     id TEXT PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`,
@@ -77,6 +77,7 @@ export function ready(env) {
   if (readyPromise && readyPromise.key === key) return readyPromise.promise;
   const promise = (async () => {
     for (const stmt of SCHEMA) await q(env, stmt, []);
+    await q(env, "ALTER TABLE generations ADD COLUMN IF NOT EXISTS tags TEXT DEFAULT '[]'", []);
     await seed(env);
   })().catch(err => { readyPromise = null; throw err; });
   readyPromise = { key, promise };

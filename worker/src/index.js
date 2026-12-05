@@ -1,6 +1,7 @@
 /* Sawti Studio on Cloudflare Workers: same API, same schema, audio in Postgres. */
 import { prepare as prep, q, id, now, ready, getSetting, setSetting } from './db.js';
 import * as providers from './providers.js';
+import { publicTags, normalizeTags, segment, proposeTags, parseInline, TAG_BY_ID } from './tags.js';
 
 const MAX_TEXT = 3000;
 const PBKDF2_ITER = 100000;
@@ -208,6 +209,26 @@ async function route(env, req) {
     return json({ ok: true }, 200, { 'set-cookie': 'sawti_session=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0' });
   }
 
+  /* emotion tags */
+  if (path === '/api/tags' && method === 'GET') {
+    return json({ tags: publicTags() });
+  }
+  if (path === '/api/tags/auto' && method === 'POST') {
+    const user = await userFromRequest(env, req);
+    if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    const body = await req.json().catch(() => ({}));
+    const raw = String(body.text || '');
+    const parsed = parseInline(raw);
+    if (parsed.clean.trim().length < 2) return json({ error: 'اكتب نصاً أولاً' }, 400);
+    if ([...parsed.clean].length > MAX_TEXT) return json({ error: `أقصى طول للنص ${MAX_TEXT} حرف` }, 400);
+    const proposals = proposeTags(parsed.clean).map(p => {
+      const tag = TAG_BY_ID[p.tagId];
+      const rawPosition = p.position < parsed.map.length ? parsed.map[p.position] : raw.length;
+      return { ...p, rawPosition, nameAr: tag.nameAr, hint: tag.hint, marker: `[${tag.nameAr}]` };
+    });
+    return json({ proposals, source: 'rules', note: 'اقتراحات تحليل النص — راجعها قبل التطبيق' });
+  }
+
   /* library */
   if (path === '/api/voices' && method === 'GET') {
     const user = await userFromRequest(env, req);
@@ -227,8 +248,9 @@ async function route(env, req) {
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
     const body = await req.json().catch(() => ({}));
-    const clean = String(body.text || '').trim();
-    if (clean.length < 2) return json({ error: 'اكتب نصاً أولاً' }, 400);
+    const parsed = parseInline(String(body.text || '').trim());
+    const clean = parsed.clean;
+    if (clean.trim().length < 2) return json({ error: 'اكتب نصاً أولاً' }, 400);
     if ([...clean].length > MAX_TEXT) return json({ error: `أقصى طول للنص ${MAX_TEXT} حرف` }, 400);
     const used = await charsUsedToday(env, user.id);
     const limit = user.daily_chars;
@@ -238,26 +260,34 @@ async function route(env, req) {
     const voice = await ownsVoice(env, user, body.voiceId);
     if (!voice) return json({ error: 'اختر صوتاً من المكتبة أو صوتك المستنسخ' }, 400);
     const tone = body.toneId ? await prep(env, 'SELECT * FROM tones WHERE id = ?').get(body.toneId) : null;
+    const appliedTags = normalizeTags([
+      ...parsed.tags.map(t => ({ tagId: t.tagId, position: t.position })),
+      ...(Array.isArray(body.tags) ? body.tags : [])
+    ], clean.length);
+    const parts = segment(clean, appliedTags);
     const started = Date.now();
     const gid = id('g');
     try {
-      const out = await providers.synthesizeChain(env, { voice, text: clean, tone });
+      const out = await providers.synthesizeTagged(env, { voice, segments: parts, tone });
       const ext = out.contentType.includes('mpeg') ? 'mp3' : 'wav';
       const file = `${gid}.${ext}`;
       await prep(env, 'INSERT INTO audio_files(id,mime,data,created_at) VALUES(?,?,?,?)').run(file, out.contentType, providers.bytesToB64(out.bytes), now());
       const ms = Date.now() - started;
-      await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,audio_file,status,ms,created_at)
-                  VALUES(?,?,?,?,?,?,?,?,?,'ok',?,?)`)
-        .run(gid, user.id, voice.id, voice.name_ar, clean, [...clean].length, tone ? tone.id : null, out.provider, file, ms, now());
+      const tagsJson = JSON.stringify(appliedTags);
+      await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,audio_file,status,ms,tags,created_at)
+                  VALUES(?,?,?,?,?,?,?,?,?,'ok',?,?,?)`)
+        .run(gid, user.id, voice.id, voice.name_ar, parsed.raw, [...clean].length, tone ? tone.id : null, out.provider, file, ms, tagsJson, now());
       return json({
         id: gid, url: `/audio/${file}`, chars: [...clean].length, provider: out.provider, ms,
+        tags: appliedTags.map(t => ({ ...t, nameAr: TAG_BY_ID[t.tagId].nameAr })),
+        segments: parts.length,
         failover: out.attempts && out.attempts.length ? out.attempts : undefined,
         remaining: Math.max(0, limit - used - [...clean].length)
       });
     } catch (e) {
-      await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,status,error,created_at)
-                  VALUES(?,?,?,?,?,?,?,?,'error',?,?)`)
-        .run(gid, user.id, voice.id, voice.name_ar, clean, [...clean].length, tone ? tone.id : null, voice.provider, String(e.message).slice(0, 400), now());
+      await prep(env, `INSERT INTO generations(id,user_id,voice_id,voice_name,text,chars,tone_id,provider,status,error,tags,created_at)
+                  VALUES(?,?,?,?,?,?,?,?,'error',?,?,?)`)
+        .run(gid, user.id, voice.id, voice.name_ar, parsed.raw, [...clean].length, tone ? tone.id : null, voice.provider, String(e.message).slice(0, 400), JSON.stringify(appliedTags), now());
       return json({ error: e.message }, 502);
     }
   }
@@ -269,6 +299,7 @@ async function route(env, req) {
       items: rows.map(g => ({
         id: g.id, text: String(g.text).slice(0, 140), chars: g.chars, voiceName: g.voice_name, provider: g.provider,
         status: g.status, error: g.error, ms: g.ms, createdAt: g.created_at,
+        tags: (() => { try { return JSON.parse(g.tags || '[]').map(t => ({ ...t, nameAr: (TAG_BY_ID[t.tagId] || {}).nameAr || t.tagId })); } catch { return []; } })(),
         url: g.audio_file ? `/audio/${g.audio_file}` : null
       }))
     });
