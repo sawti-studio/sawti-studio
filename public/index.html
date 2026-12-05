@@ -3,121 +3,198 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="description" content="Vela Voice Studio — منصة احترافية للتعليق الصوتي العربي بالذكاء الاصطناعي، مع استنساخ صوتك مرة واحدة والاستماع لكل ما أنتجته." />
-<title>Vela Voice Studio — منصة التعليق الصوتي واستنساخ الأصوات</title>
+<title>Vela Voice Studio — تعليق صوتي عربي واستنساخ صوتك</title>
+<meta name="description" content="منصة احترافية للتعليق الصوتي العربي بالذكاء الاصطناعي: استنسخ صوتك مرة واحدة، اكتب أي نص، واختر اللهجة والنبرة. جاهز في ثواني." />
 <meta name="theme-color" content="#0B0E1D" />
+<meta property="og:title" content="Vela Voice Studio — تعليق صوتي عربي واستنساخ صوتك" />
+<meta property="og:description" content="استنسخ صوتك مرة واحدة، واكتب أي نص، واختر اللهجة والنبرة. منصة تعليق صوتي عربية." />
+<meta property="og:type" content="website" />
+<link rel="canonical" href="https://sawti-studio.0exjcf.workers.dev/" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/styles.css?v=73" />
+<link rel="stylesheet" href="/landing.css?v=1" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B0E1D'/%3E%3Cpath d='M7 8l6 16 6-16' stroke='%23F5F1EA' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M25 10.5c-1.6-1.4-4.4-1.5-5.4.4-1 1.9 1.2 2.9 3 3.5 1.8.6 3.5 1.7 2.5 3.6-1 1.9-3.9 1.7-5.5.3' stroke='%23D4A853' stroke-width='2.3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
 </head>
-<body>
-<div id="app" class="shell">
-  <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M6 8l7 17 7-17" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M26.5 10.5c-1.7-1.5-4.6-1.6-5.7.4-1.1 2 1.3 3 3.2 3.7 1.9.7 3.7 1.8 2.6 3.8-1.1 2-4.1 1.8-5.8.3" stroke="#F0D9A3" stroke-width="2.4" stroke-linecap="round"/></svg></div>
-      <div>
-        <strong>Vela <em>Voice Studio</em></strong>
-        <small>تعليق صوتي عربي واستنساخ صوتك</small>
-      </div>
-    </div>
-    <nav class="nav" id="nav">
-      <a href="#/studio" data-route="studio"><i>◉</i> الاستوديو</a>
-      <a href="#/library" data-route="library"><i>◍</i> مكتبة الأصوات</a>
-      <a href="#/voice" data-route="voice"><i>◎</i> صوتك المستنسخ</a>
-      <a href="#/history" data-route="history"><i>≡</i> سجلك</a>
-      <a href="#/settings" data-route="settings"><i>⚙</i> الإعدادات</a>
-      <a href="#/admin" data-route="admin" id="nav-admin" hidden><i>⚡</i> لوحة التحكم</a>
-    </nav>
-    <div class="sidebar-foot">
-      <div class="lang-switch" id="lang-switch" role="group" aria-label="Language">
-        <button type="button" data-lang-btn="ar" class="on">العربية</button>
-        <button type="button" data-lang-btn="en">English</button>
-      </div>
-      <div class="quota" id="quota-box" hidden>
-        <div class="quota-row"><span>حصتك اليومية</span><b id="quota-text">—</b></div>
-        <div class="bar"><span id="quota-bar"></span></div>
-      </div>
-      <div class="user-box" id="user-box"></div>
-      <div class="user-menu" id="user-menu" hidden></div>
-    </div>
-  </aside>
-  <main class="main" id="main"></main>
-</div>
+<body class="landing">
 
-<div class="modal-backdrop" id="auth-modal" hidden>
-  <div class="modal">
-    <button class="modal-x" data-close>×</button>
-    <h2 id="auth-title">تسجيل الدخول</h2>
-    <p class="muted" id="auth-sub">ادخل إلى استوديوك الصوتي</p>
-      <button class="btn google wide" id="google-btn" type="button">
-        <span class="g-mark">G</span> الدخول بحساب Google
-      </button>
-      <div class="or-line"><span>أو</span></div>
-    <form id="auth-form" autocomplete="on">
-      <label class="field" id="name-field" hidden>
-        <span>الاسم</span>
-        <input name="name" type="text" placeholder="اسمك" />
-      </label>
-      <label class="field">
-        <span>البريد الإلكتروني</span>
-        <input name="email" type="email" required placeholder="you@example.com" dir="ltr" />
-      </label>
-      <label class="field">
-        <span>كلمة المرور</span>
-        <input name="password" type="password" required minlength="8" placeholder="8 أحرف على الأقل" dir="ltr" />
-      </label>
-      <div class="auth-error" id="auth-error" hidden></div>
-      <button class="btn primary wide" id="auth-submit" type="submit">دخول</button>
-    </form>
-    <p class="switch-line">ما عندك حساب؟ <button class="link" id="auth-switch" type="button">أنشئ حساباً</button></p>
+<header class="lp-head">
+  <a class="lp-brand" href="/">
+    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none">
+      <path d="M6 8l7 17 7-17" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M26.5 10.5c-1.7-1.5-4.6-1.6-5.7.4-1.1 2 1.3 3 3.2 3.7 1.9.7 3.7 1.8 2.6 3.8-1.1 2-4.1 1.8-5.8.3" stroke="#F0D9A3" stroke-width="2.4" stroke-linecap="round"/></svg></span>
+    <span class="lp-word">Vela <em>Voice Studio</em></span>
+  </a>
+  <nav class="lp-nav">
+    <a href="#features" data-ar="المميزات" data-en="Features">المميزات</a>
+    <a href="#voices" data-ar="الأصوات" data-en="Voices">الأصوات</a>
+    <a href="#how" data-ar="كيف يعمل" data-en="How it works">كيف يعمل</a>
+    <a href="#founder" data-ar="المؤسس" data-en="Founder">المؤسس</a>
+  </nav>
+  <div class="lp-actions">
+    <button class="lang-pill" id="lp-lang" type="button">English</button>
+    <a class="btn primary" href="/studio" data-ar="افتح الاستوديو" data-en="Open the studio">افتح الاستوديو</a>
   </div>
-</div>
+</header>
 
-<div class="toast-wrap" id="toasts"></div>
-<script src="/i18n.js?v=70"></script>
-<script src="/app.js?v=70"></script>
-
-<div class="modal-backdrop" id="key-modal" hidden>
-  <div class="modal">
-    <h2 id="key-title">خطوة أخيرة: مفتاح Gemini</h2>
-    <p class="muted" id="key-sub">أنت داخل بحساب <b id="key-email" dir="ltr"></b>. أضف مفتاحك المجاني ليعمل التوليد بصوتك أنت.</p>
-    <label class="field">
-      <span>مفتاح Gemini API</span>
-      <div class="key-input-wrap">
-        <input id="key-value" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="الصق المفتاح هنا" />
-        <button class="icon-btn" id="key-eye" type="button" title="إظهار">👁</button>
-        <button class="icon-btn" id="key-paste" type="button" title="لصق">📋</button>
+<main>
+  <section class="lp-hero">
+    <div class="lp-hero-copy">
+      <span class="lp-eyebrow" data-ar="استوديو صوتي عربي" data-en="An Arabic voice studio">استوديو صوتي عربي</span>
+      <h1>
+        <span data-ar="صوتك، بكل نبرة ولهجة" data-en="Your voice, in every tone and dialect">صوتك، بكل نبرة ولهجة</span>
+      </h1>
+      <p class="lp-lede" data-ar="منصة احترافية للتعليق الصوتي بالذكاء الاصطناعي. استنسخ صوتك مرة واحدة، اكتب أي نص، اختار اللهجة والنبرة، واسمع النتيجة جاهزة في ثواني." data-en="A professional Arabic voice-over platform. Clone your voice once, write any script, pick the dialect and tone, and hear it ready in seconds.">منصة احترافية للتعليق الصوتي بالذكاء الاصطناعي. استنسخ صوتك مرة واحدة، اكتب أي نص، اختار اللهجة والنبرة، واسمع النتيجة جاهزة في ثواني.</p>
+      <div class="lp-cta">
+        <a class="btn primary" href="/studio" data-ar="ابدأ الآن" data-en="Start now">ابدأ الآن</a>
+        <a class="btn ghost" href="#how" data-ar="شوف إزاي بيشتغل" data-en="See how it works">شوف إزاي بيشتغل</a>
       </div>
-    </label>
-    <div class="key-help">
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" id="key-link">احصل على مفتاح مجاني</a>
-      <span class="muted">مجاني، بحد 10 توليدات يومياً</span>
+      <p class="lp-note" data-ar="مجاني الآن. من غير بطاقة." data-en="Free right now. No card.">مجاني الآن. من غير بطاقة.</p>
     </div>
-    <div class="auth-error" id="key-error" hidden></div>
-    <button class="btn primary wide" id="key-submit" type="button">تفعيل والدخول للاستوديو</button>
-    <p class="switch-line"><button class="link" id="key-skip" type="button">أضيفه لاحقاً من الإعدادات</button></p>
-  </div>
-</div>
+    <div class="lp-hero-art" aria-hidden="true">
+      <div class="lp-wave" id="lp-wave"></div>
+      <div class="lp-art-card">
+        <div class="lp-art-row"><span class="dot ok"></span><b data-ar="المحرك شغّال" data-en="Engine live">المحرك شغّال</b></div>
+        <div class="lp-art-meta mono" id="lp-engine">VoiceTut-TTS · 24 kHz</div>
+      </div>
+    </div>
+  </section>
 
-<div class="site-foot">
-      <footer class="founder-block" id="founder">
-        <img class="founder-photo" src="/founder.jpg" alt="Mostafa Mohamed" loading="lazy" />
-        <div class="founder-text">
-          <b>Mostafa Mohamed</b>
-          <small>صانع أفلام بالذكاء الاصطناعي — مصر</small>
-          <p>أحوّل الأفكار إلى أفلام وإعلانات تجذب الانتباه من الثانية الأولى. بنيت Vela Cut من عملي في صناعة الأفلام بالذكاء الاصطناعي، وهذا الاستوديو الصوتي امتداد له.</p>
-          <div class="founder-links">
-            <a href="https://vela-cut.pages.dev/" target="_blank" rel="noopener">Vela Cut</a>
-            <a href="https://www.behance.net/moustafamohamed58" target="_blank" rel="noopener">Behance</a>
-            <a href="https://www.instagram.com/mostafa.adscreator/" target="_blank" rel="noopener">Instagram</a>
-            <a href="https://wa.me/message/TCN2P42M7IMHN1" target="_blank" rel="noopener">WhatsApp</a>
-            <a href="https://www.facebook.com/share/1CJMt1sE6x/?mibextid=wwXIfr" target="_blank" rel="noopener">Facebook</a>
-            <a href="https://www.facebook.com/share/1E5CdxkUzk/?mibextid=wwXIfr" target="_blank" rel="noopener">Facebook Page</a>
-          </div>
+  <section class="lp-stats">
+    <div class="stat"><b id="stat-voices">—</b><small data-ar="صوت جاهز" data-en="ready voices">صوت جاهز</small></div>
+    <div class="stat"><b id="stat-dialects">—</b><small data-ar="لهجة عربية" data-en="Arabic dialects">لهجة عربية</small></div>
+    <div class="stat"><b>104</b><small data-ar="وسم أداء" data-en="performance tags">وسم أداء</small></div>
+    <div class="stat"><b>30</b><small data-ar="يوم ثم حذف تلقائي" data-en="days, then auto-deleted">يوم ثم حذف تلقائي</small></div>
+  </section>
+
+  <section class="lp-section" id="features">
+    <h2 data-ar="كل حاجة محتاجها لتعليق صوتي" data-en="Everything a voice-over needs">كل حاجة محتاجها لتعليق صوتي</h2>
+    <div class="lp-grid">
+      <article class="lp-card">
+        <h3 data-ar="استنساخ صوتك مرة واحدة" data-en="Clone your voice once">استنساخ صوتك مرة واحدة</h3>
+        <p data-ar="سجّل دقيقة من صوتك، وبعدها كل نص يطلع بصوتك أنت، مش بصوت قريب منه." data-en="Record a minute of your voice. After that every script comes out in your voice, not a lookalike.">سجّل دقيقة من صوتك، وبعدها كل نص يطلع بصوتك أنت، مش بصوت قريب منه.</p>
+      </article>
+      <article class="lp-card">
+        <h3 data-ar="لهجة، وبعدها نبرة" data-en="Dialect, then tone">لهجة، وبعدها نبرة</h3>
+        <p data-ar="تختار اللهجة الأول، فتشوف بس الأصوات اللي بتتكلمها فعلاً. مفيش لهجة معروضة ومش موجودة." data-en="Pick the dialect first, and you only see voices that really speak it. No dialect listed that the engine cannot do.">تختار اللهجة الأول، فتشوف بس الأصوات اللي بتتكلمها فعلاً. مفيش لهجة معروضة ومش موجودة.</p>
+      </article>
+      <article class="lp-card">
+        <h3 data-ar="وسوم أداء على النص" data-en="Performance tags in the script">وسوم أداء على النص</h3>
+        <p data-ar="علّم أي جملة بالهمس أو الحزن أو الحماس، والوسوم تتحوّل أداء ومتتقراش في الصوت." data-en="Mark any line as a whisper, sad or excited. Tags shape the performance and are never read out loud.">علّم أي جملة بالهمس أو الحزن أو الحماس، والوسوم تتحوّل أداء ومتتقراش في الصوت.</p>
+      </article>
+      <article class="lp-card">
+        <h3 data-ar="سجلك صوت وبس" data-en="Your history is audio only">سجلك صوت وبس</h3>
+        <p data-ar="كل اللي أنتجته بيتحفظ كصوت، من غير نصوص، وبيتمسح تلقائياً بعد 30 يوم." data-en="Everything you make is kept as audio, with no scripts, and deleted automatically after 30 days.">كل اللي أنتجته بيتحفظ كصوت، من غير نصوص، وبيتمسح تلقائياً بعد 30 يوم.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="lp-section" id="how">
+    <h2 data-ar="تلات خطوات" data-en="Three steps">تلات خطوات</h2>
+    <ol class="lp-steps">
+      <li><b data-ar="١. ادخل بحسابك" data-en="1. Sign in">١. ادخل بحسابك</b><span data-ar="Google أو بريد وكلمة مرور." data-en="Google, or email and password.">Google أو بريد وكلمة مرور.</span></li>
+      <li><b data-ar="٢. اختار صوت أو استنسخ صوتك" data-en="2. Pick a voice, or clone yours">٢. اختار صوت أو استنسخ صوتك</b><span data-ar="من المكتبة، أو سجّل صوتك مرة واحدة." data-en="From the library, or record your own once.">من المكتبة، أو سجّل صوتك مرة واحدة.</span></li>
+      <li><b data-ar="٣. اكتب واسمع" data-en="3. Write and listen">٣. اكتب واسمع</b><span data-ar="النص يتولّد في ثواني، وتنزّله أو تسمعه من سجلك." data-en="The script renders in seconds. Download it, or replay it from your history.">النص يتولّد في ثواني، وتنزّله أو تسمعه من سجلك.</span></li>
+    </ol>
+  </section>
+
+  <section class="lp-section" id="voices">
+    <div class="lp-section-head">
+      <h2 data-ar="من المكتبة" data-en="From the library">من المكتبة</h2>
+      <a class="link" href="/studio" data-ar="شوف كل الأصوات" data-en="See every voice">شوف كل الأصوات</a>
+    </div>
+    <div class="lp-voices" id="lp-voices"></div>
+  </section>
+
+  <section class="lp-section" id="founder">
+    <div class="founder-block">
+      <img class="founder-photo" src="/founder.jpg" alt="Mostafa Mohamed" loading="lazy" />
+      <div class="founder-text">
+        <b>Mostafa Mohamed</b>
+        <small data-ar="صانع أفلام بالذكاء الاصطناعي — مصر" data-en="AI filmmaker — Egypt">صانع أفلام بالذكاء الاصطناعي — مصر</small>
+        <p data-ar="أحوّل الأفكار إلى أفلام وإعلانات تجذب الانتباه من الثانية الأولى. بنيت Vela Cut من عملي في صناعة الأفلام بالذكاء الاصطناعي، وهذا الاستوديو الصوتي امتداد له." data-en="I turn ideas into films and ads that hold attention from the first second. Vela Cut grew out of that work, and this voice studio is its next branch.">أحوّل الأفكار إلى أفلام وإعلانات تجذب الانتباه من الثانية الأولى. بنيت Vela Cut من عملي في صناعة الأفلام بالذكاء الاصطناعي، وهذا الاستوديو الصوتي امتداد له.</p>
+        <div class="founder-links">
+          <a href="https://vela-cut.pages.dev/" target="_blank" rel="noopener">Vela Cut</a>
+          <a href="https://www.behance.net/moustafamohamed58" target="_blank" rel="noopener">Behance</a>
+          <a href="https://www.instagram.com/mostafa.adscreator/" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://wa.me/message/TCN2P42M7IMHN1" target="_blank" rel="noopener">WhatsApp</a>
+          <a href="https://www.facebook.com/share/1CJMt1sE6x/?mibextid=wwXIfr" target="_blank" rel="noopener">Facebook</a>
+          <a href="https://www.facebook.com/share/1E5CdxkUzk/?mibextid=wwXIfr" target="_blank" rel="noopener">Facebook Page</a>
         </div>
-      </footer>
-</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="lp-foot">
+  <span>© 2026 Vela Voice Studio</span>
+  <nav>
+    <a href="/studio" data-ar="الاستوديو" data-en="Studio">الاستوديو</a>
+    <a href="/privacy" data-ar="الخصوصية" data-en="Privacy">الخصوصية</a>
+    <a href="/terms" data-ar="الشروط" data-en="Terms">الشروط</a>
+  </nav>
+</footer>
+
+<script>
+(function () {
+  var LANG_KEY = 'vela.lang';
+  function setLang(lang) {
+    var ar = lang !== 'en';
+    document.documentElement.lang = ar ? 'ar' : 'en';
+    document.documentElement.dir = ar ? 'rtl' : 'ltr';
+    document.querySelectorAll('[data-ar]').forEach(function (el) {
+      var t = ar ? el.getAttribute('data-ar') : el.getAttribute('data-en');
+      if (t) el.textContent = t;
+    });
+    var btn = document.getElementById('lp-lang');
+    if (btn) btn.textContent = ar ? 'English' : 'العربية';
+    try { localStorage.setItem(LANG_KEY, ar ? 'ar' : 'en'); } catch (e) {}
+  }
+  var saved = 'ar';
+  try { saved = localStorage.getItem(LANG_KEY) || 'ar'; } catch (e) {}
+  setLang(saved);
+  var btn = document.getElementById('lp-lang');
+  if (btn) btn.onclick = function () { setLang(document.documentElement.lang === 'ar' ? 'en' : 'ar'); };
+
+  // hero wave: a quiet bar field, no fake playback
+  var wave = document.getElementById('lp-wave');
+  if (wave) {
+    for (var i = 0; i < 44; i++) {
+      var b = document.createElement('i');
+      var h = 18 + Math.round(46 * Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.21)));
+      b.style.height = h + 'px';
+      b.style.animationDelay = (i * 42) + 'ms';
+      wave.appendChild(b);
+    }
+  }
+
+  // real numbers and real names, straight from the library
+  fetch('/api/voices').then(function (r) { return r.json(); }).then(function (d) {
+    var voices = (d.voices || []).filter(function (v) { return !v.mine; });
+    var dialects = {};
+    voices.forEach(function (v) { if (v.dialect) dialects[v.dialect] = 1; });
+    var sv = document.getElementById('stat-voices');
+    var sd = document.getElementById('stat-dialects');
+    if (sv) sv.textContent = voices.length;
+    if (sd) sd.textContent = Object.keys(dialects).length;
+    var box = document.getElementById('lp-voices');
+    if (box) {
+      var ar = document.documentElement.lang === 'ar';
+      box.innerHTML = voices.slice(0, 8).map(function (v) {
+        var name = (ar ? v.name : (v.name_en || v.name)) || '';
+        var style = (ar ? v.style : (v.style_en || v.style)) || '';
+        var dia = v.dialect_ar || v.dialect || '';
+        return '<div class="lp-voice"><b>' + name + '</b><small>' + style + '</small><span>' + dia + '</span></div>';
+      }).join('');
+    }
+  }).catch(function () {});
+
+  fetch('/api/health').then(function (r) { return r.json(); }).then(function (d) {
+    var e = document.getElementById('lp-engine');
+    if (e && d && d.ok) e.textContent = 'VoiceTut-TTS · 24 kHz · live';
+  }).catch(function () {});
+})();
+</script>
 </body>
 </html>

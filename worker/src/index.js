@@ -294,6 +294,14 @@ async function route(env, req) {
   const method = req.method.toUpperCase();
   const m = (re) => path.match(re);
 
+  /* the app lives at /studio; / is the landing page */
+  if ((path === '/studio' || path === '/studio/') && method === 'GET') {
+    const r = await env.ASSETS.fetch(new Request(new URL('/studio', url.origin).toString(), req));
+    const out = new Response(r.body, r);
+    out.headers.set('cache-control', 'no-cache');
+    return out;
+  }
+
   if (path === '/api/health') return json({ ok: true, store: 'postgres', runtime: 'workers' });
 
   if (path === '/privacy' || path === '/terms') {
@@ -905,7 +913,7 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
-      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/audio/') || url.pathname === '/privacy' || url.pathname === '/terms') {
+      if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/audio/') || url.pathname === '/privacy' || url.pathname === '/terms' || url.pathname === '/studio' || url.pathname === '/studio/') {
         await ready(env);
         if (url.pathname.startsWith('/api/')) {
           try {
