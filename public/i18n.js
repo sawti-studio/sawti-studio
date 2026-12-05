@@ -12,13 +12,14 @@
 
 const DICT = {
   /* shell */
-  'صوتي ستوديو': 'Sawti Studio',
+  'صوتي ستوديو': 'Vela Voice Studio',
   'تعليق صوتي واستنساخ أصوات': 'Voiceover and voice cloning',
   'الاستوديو': 'Studio',
   'مكتبة الأصوات': 'Voice library',
   'صوتي المستنسخ': 'My cloned voice',
   'سجلي': 'History',
-  'لوحة التحكم': 'Admin',
+  'لوحة التحكم': 'Developer',
+  'سجلك': 'History',
   'حصتك اليومية': 'Daily quota',
   'دخول / حساب جديد': 'Sign in / Sign up',
   'مالك المنصة': 'Platform owner',

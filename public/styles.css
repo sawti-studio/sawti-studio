@@ -698,3 +698,24 @@ html[dir=rtl] select{background-position:18px 50%,13px 50%}
 .field input,.field select,.field textarea,textarea.editor{border-radius:12px}
 h2{font-size:1.12rem;letter-spacing:-.01em}
 h3{font-size:1rem}
+
+/* ---------- mobile header: two clean rows, nothing overlapping ---------- */
+@media (max-width:600px){
+  .sidebar{
+    flex-wrap:wrap;align-items:center;gap:8px 10px;
+    padding:10px 12px;overflow:visible;
+  }
+  .brand{flex:1 1 auto;min-width:0;order:1}
+  .brand strong{font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand small{display:none}
+  .sidebar-foot{order:2;flex:0 0 auto;margin:0}
+  .lang-switch{order:2}
+  .user-box{order:3}
+  .nav{
+    order:4;flex:1 1 100%;width:100%;overflow-x:auto;
+    padding-bottom:2px;scrollbar-width:none;
+  }
+  .nav::-webkit-scrollbar{display:none}
+  .nav a{padding:7px 9px;font-size:.8rem}
+  .user-menu{top:auto;bottom:auto;inset-inline:8px;margin-top:6px}
+}
