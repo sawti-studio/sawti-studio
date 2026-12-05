@@ -12,24 +12,24 @@
    them; nothing here ever writes a tag into the text the user hears. */
 
 export const TAGS = [
-  { id: 'angry',      nameAr: 'غاضب',   hint: 'صوت عالٍ وحاد',        elTag: 'angry',      emotion: 'angry',     stability: 0.2, style: 0.85, speed: 1.06, pitch: 1.06 },
-  { id: 'sad',        nameAr: 'حزين',   hint: 'هادئ مكسور',           elTag: 'sad',        emotion: 'sad',       stability: 0.35, style: 0.7, speed: 0.9,  pitch: 0.95 },
-  { id: 'whisper',    nameAr: 'هامس',   hint: 'همس قريب من الميكروفون', elTag: 'whispers',  emotion: 'neutral',   stability: 0.6, style: 0.55, speed: 0.92, pitch: 0.98, quiet: true },
-  { id: 'excited',    nameAr: 'متحمس',  hint: 'طاقة عالية وسريع',      elTag: 'excited',    emotion: 'happy',     stability: 0.25, style: 0.9, speed: 1.1,  pitch: 1.08 },
-  { id: 'scared',     nameAr: 'خائف',   hint: 'مرتجف ومتوتر',          elTag: 'scared',     emotion: 'fearful',   stability: 0.2, style: 0.8, speed: 1.05, pitch: 1.1 },
-  { id: 'sarcastic',  nameAr: 'ساخر',   hint: 'تهكم بارد',             elTag: 'sarcastic',  emotion: 'neutral',   stability: 0.4, style: 0.75, speed: 0.97, pitch: 1.02 },
-  { id: 'serious',    nameAr: 'جاد',    hint: 'رسمي وواضح',            elTag: 'serious',    emotion: 'neutral',   stability: 0.75, style: 0.3, speed: 0.98, pitch: 0.97 },
-  { id: 'friendly',   nameAr: 'ودود',   hint: 'دافئ وقريب',            elTag: 'friendly',   emotion: 'happy',     stability: 0.55, style: 0.5, speed: 1.0,  pitch: 1.02 },
-  { id: 'moved',      nameAr: 'متأثر',  hint: 'صوت مبحوح من التأثر',   elTag: 'sad',        emotion: 'sad',       stability: 0.3, style: 0.8, speed: 0.88, pitch: 0.96 },
-  { id: 'cheerful',   nameAr: 'مرح',    hint: 'خفيف وضاحك',            elTag: 'happy',      emotion: 'happy',     stability: 0.35, style: 0.85, speed: 1.05, pitch: 1.07 },
-  { id: 'surprised',  nameAr: 'مفاجأ',  hint: 'اندهاش فوري',           elTag: 'surprised',  emotion: 'surprised', stability: 0.25, style: 0.85, speed: 1.02, pitch: 1.09 },
-  { id: 'neutral',    nameAr: 'محايد',  hint: 'قراءة مباشرة بلا انفعال', elTag: 'neutral',   emotion: 'neutral',   stability: 0.7, style: 0.25, speed: 1.0,  pitch: 1.0 }
+  { id: 'angry', name: 'Angry',      nameAr: 'غاضب',   hint: 'صوت عالٍ وحاد',        elTag: 'angry',      emotion: 'angry',     stability: 0.2, style: 0.85, speed: 1.06, pitch: 1.06 },
+  { id: 'sad', name: 'Sad',        nameAr: 'حزين',   hint: 'هادئ مكسور',           elTag: 'sad',        emotion: 'sad',       stability: 0.35, style: 0.7, speed: 0.9,  pitch: 0.95 },
+  { id: 'whisper', name: 'Whisper',    nameAr: 'هامس',   hint: 'همس قريب من الميكروفون', elTag: 'whispers',  emotion: 'neutral',   stability: 0.6, style: 0.55, speed: 0.92, pitch: 0.98, quiet: true },
+  { id: 'excited', name: 'Excited',    nameAr: 'متحمس',  hint: 'طاقة عالية وسريع',      elTag: 'excited',    emotion: 'happy',     stability: 0.25, style: 0.9, speed: 1.1,  pitch: 1.08 },
+  { id: 'scared', name: 'Scared',     nameAr: 'خائف',   hint: 'مرتجف ومتوتر',          elTag: 'scared',     emotion: 'fearful',   stability: 0.2, style: 0.8, speed: 1.05, pitch: 1.1 },
+  { id: 'sarcastic', name: 'Sarcastic',  nameAr: 'ساخر',   hint: 'تهكم بارد',             elTag: 'sarcastic',  emotion: 'neutral',   stability: 0.4, style: 0.75, speed: 0.97, pitch: 1.02 },
+  { id: 'serious', name: 'Serious',    nameAr: 'جاد',    hint: 'رسمي وواضح',            elTag: 'serious',    emotion: 'neutral',   stability: 0.75, style: 0.3, speed: 0.98, pitch: 0.97 },
+  { id: 'friendly', name: 'Friendly',   nameAr: 'ودود',   hint: 'دافئ وقريب',            elTag: 'friendly',   emotion: 'happy',     stability: 0.55, style: 0.5, speed: 1.0,  pitch: 1.02 },
+  { id: 'moved', name: 'Moved',      nameAr: 'متأثر',  hint: 'صوت مبحوح من التأثر',   elTag: 'sad',        emotion: 'sad',       stability: 0.3, style: 0.8, speed: 0.88, pitch: 0.96 },
+  { id: 'cheerful', name: 'Cheerful',   nameAr: 'مرح',    hint: 'خفيف وضاحك',            elTag: 'happy',      emotion: 'happy',     stability: 0.35, style: 0.85, speed: 1.05, pitch: 1.07 },
+  { id: 'surprised', name: 'Surprised',  nameAr: 'مفاجأ',  hint: 'اندهاش فوري',           elTag: 'surprised',  emotion: 'surprised', stability: 0.25, style: 0.85, speed: 1.02, pitch: 1.09 },
+  { id: 'neutral', name: 'Neutral',    nameAr: 'محايد',  hint: 'قراءة مباشرة بلا انفعال', elTag: 'neutral',   emotion: 'neutral',   stability: 0.7, style: 0.25, speed: 1.0,  pitch: 1.0 }
 ];
 
 export const TAG_BY_ID = Object.fromEntries(TAGS.map(t => [t.id, t]));
 
 export function publicTags() {
-  return TAGS.map(t => ({ id: t.id, nameAr: t.nameAr, hint: t.hint }));
+  return TAGS.map(t => ({ id: t.id, nameAr: t.nameAr, name: t.name, hint: t.hint }));
 }
 
 /* Normalise a client-supplied list into [{tagId, position}] sorted, deduped,
@@ -177,8 +177,11 @@ export const MARKER_RE = /\[([^\[\]]{1,24})\]/g;
 export function tagByLabel(label) {
   const s = String(label || '').trim();
   if (!s) return null;
+  const low = s.toLowerCase();
   return TAGS.find(t => t.nameAr === s)
-    || TAGS.find(t => t.id.toLowerCase() === s.toLowerCase())
+    || TAGS.find(t => t.name === s)
+    || TAGS.find(t => t.id === low)
+    || TAGS.find(t => t.name.toLowerCase() === low)
     || null;
 }
 

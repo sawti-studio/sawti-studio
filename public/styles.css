@@ -191,3 +191,17 @@ th{color:var(--dim);font-weight:600;font-size:11.5px;text-transform:none}
 .auto-note-item{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.05);font-size:12px}
 .auto-note-item small{color:var(--muted);font-size:11px}
 .auto-note .muted{font-size:11.5px}
+
+/* ---------------- language switch + LTR ---------------- */
+.lang-switch{display:flex;gap:6px;margin-bottom:10px}
+.lang-switch button{flex:1;padding:7px 0;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:12px;cursor:pointer;font-family:inherit}
+.lang-switch button.on{background:linear-gradient(90deg,rgba(34,211,238,.2),rgba(168,85,247,.18));color:#fff;border-color:rgba(34,211,238,.4)}
+html.lang-en .editor{direction:ltr;text-align:left}
+html.lang-en .tag-chip small{direction:ltr;text-align:left}
+html.lang-en .hmeta{direction:ltr}
+html.lang-en .voice .vname{text-align:left}
+html.lang-en .tagbar-head small{direction:ltr}
+html.lang-en .empty.small{direction:ltr}
+html.lang-en table{direction:ltr}
+html.lang-en th{text-align:left}
+html.lang-en .page-head h1{letter-spacing:-.2px}

@@ -58,9 +58,24 @@ function publicUser(u) {
   if (!u) return null;
   return { id: u.id, email: u.email, name: u.name, role: u.role, dailyChars: u.daily_chars, canClone: !!u.can_clone };
 }
+const STYLE_EN = {
+  'وثائقي قوي': 'Strong documentary',
+  'إعلاني سريع': 'Fast commercial',
+  'بودكاست هادئ': 'Calm podcast',
+  'سرد دافئ': 'Warm storytelling',
+  'راوي وقور': 'Dignified narrator',
+  'أخبار رسمي': 'Formal news',
+  'درامي عاطفي': 'Emotional drama',
+  'حكاية للأطفال': 'Kids storytelling',
+  'بودكاست قريب': 'Close podcast',
+  'فصحى راوي': 'Standard Arabic narrator',
+  'فصحى هادئة': 'Calm standard Arabic'
+};
+
 function voiceRow(v, owner) {
   return {
     id: v.id, name: v.name, nameAr: v.name_ar, dialect: v.dialect, gender: v.gender, style: v.style,
+    styleEn: STYLE_EN[v.style] || v.style,
     provider: v.provider, fallbackProvider: v.fallback_provider || '', fallbackVoiceId: v.fallback_voice_id || '',
     sampleUrl: v.sample_url, mine: !!owner && v.owner_id === owner, library: !!v.is_library
   };
@@ -70,18 +85,18 @@ function ownerEmails(env) {
 }
 
 /* ---------------- auth ---------------- */
-async function createUser(env, { email, name, password, role = 'user', dailyChars = 3000 }) {
+async function createUser(env, { email, name, password, role = 'user', dailyChars = 3000, lang = 'ar' }) {
   const clean = String(email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) throw new Error('بريد إلكتروني غير صالح');
   if (String(password || '').length < 8) throw new Error('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
   if (await prep(env, 'SELECT 1 AS x FROM users WHERE email = ?').get(clean)) throw new Error('هذا البريد مسجل بالفعل');
   const uid = id('u');
-  await prep(env, 'INSERT INTO users(id,email,name,pass_hash,role,daily_chars,created_at) VALUES(?,?,?,?,?,?,?)')
-    .run(uid, clean, String(name || '').trim() || clean.split('@')[0], await hashPassword(password), role, dailyChars, now());
+  await prep(env, 'INSERT INTO users(id,email,name,pass_hash,role,daily_chars,lang,created_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run(uid, clean, String(name || '').trim() || clean.split('@')[0], await hashPassword(password), role, dailyChars, lang === 'en' ? 'en' : 'ar', now());
   return getUserById(env, uid);
 }
 function getUserById(env, uid) {
-  return prep(env, 'SELECT id,email,name,role,daily_chars,can_clone,blocked,created_at FROM users WHERE id = ?').get(uid);
+  return prep(env, 'SELECT id,email,name,role,daily_chars,can_clone,blocked,lang,created_at FROM users WHERE id = ?').get(uid);
 }
 function getUserByEmail(env, email) {
   return prep(env, 'SELECT * FROM users WHERE email = ?').get(String(email || '').trim().toLowerCase());
@@ -180,8 +195,18 @@ async function route(env, req) {
       clone: clone ? { id: clone.id, name: clone.name_ar || clone.name, provider: clone.provider, createdAt: clone.created_at } : null,
       engine: providers.readiness(env),
       cloneEngine: await cloneEngine(env),
+      lang: user.lang || 'ar',
       settings: { engine: await getSetting(env, 'engine', providers.defaultEngine(env)) }
     });
+  }
+
+  if (path === '/api/me/lang' && method === 'POST') {
+    const user = await userFromRequest(env, req);
+    if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
+    const body = await req.json().catch(() => ({}));
+    const lang = body.lang === 'en' ? 'en' : 'ar';
+    await prep(env, 'UPDATE users SET lang = ? WHERE id = ?').run(lang, user.id);
+    return json({ ok: true, lang });
   }
 
   /* auth */
@@ -240,7 +265,11 @@ async function route(env, req) {
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
     const rows = await prep(env, 'SELECT * FROM tones ORDER BY created_at ASC').all();
-    return json({ tones: rows.map(t => ({ id: t.id, nameAr: t.name_ar, description: t.description, stability: t.stability, style: t.style, speed: t.speed, pitch: t.pitch })) });
+    return json({ tones: rows.map(t => ({
+      id: t.id, nameAr: t.name_ar, name: t.name_en || t.name_ar,
+      description: t.description, descriptionEn: t.description_en || t.description,
+      stability: t.stability, style: t.style, speed: t.speed, pitch: t.pitch
+    })) });
   }
 
   /* speech */

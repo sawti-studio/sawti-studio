@@ -4,7 +4,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, pass_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'user', daily_chars INTEGER NOT NULL DEFAULT 3000,
-    can_clone INTEGER NOT NULL DEFAULT 1, blocked INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+    can_clone INTEGER NOT NULL DEFAULT 1, blocked INTEGER NOT NULL DEFAULT 0, lang TEXT NOT NULL DEFAULT 'ar', created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS voices (
@@ -14,7 +14,7 @@ const SCHEMA = [
     owner_id TEXT, status TEXT NOT NULL DEFAULT 'active', sort INTEGER NOT NULL DEFAULT 100,
     fallback_provider TEXT DEFAULT '', fallback_voice_id TEXT DEFAULT '', created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS tones (
-    id TEXT PRIMARY KEY, name_ar TEXT NOT NULL, description TEXT DEFAULT '', stability REAL NOT NULL DEFAULT 0.5,
+    id TEXT PRIMARY KEY, name_ar TEXT NOT NULL, name_en TEXT DEFAULT '', description TEXT DEFAULT '', description_en TEXT DEFAULT '', stability REAL NOT NULL DEFAULT 0.5,
     style REAL NOT NULL DEFAULT 0.4, speed REAL NOT NULL DEFAULT 1.0, pitch REAL NOT NULL DEFAULT 1.0,
     created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS clones (
@@ -78,6 +78,9 @@ export function ready(env) {
   const promise = (async () => {
     for (const stmt of SCHEMA) await q(env, stmt, []);
     await q(env, "ALTER TABLE generations ADD COLUMN IF NOT EXISTS tags TEXT DEFAULT '[]'", []);
+    await q(env, "ALTER TABLE users ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'ar'", []);
+    await q(env, "ALTER TABLE tones ADD COLUMN IF NOT EXISTS name_en TEXT DEFAULT ''", []);
+    await q(env, "ALTER TABLE tones ADD COLUMN IF NOT EXISTS description_en TEXT DEFAULT ''", []);
     await seed(env);
   })().catch(err => { readyPromise = null; throw err; });
   readyPromise = { key, promise };
@@ -97,16 +100,16 @@ async function seed(env) {
   const tones = await prepare(env, 'SELECT COUNT(*) c FROM tones').get();
   if (!Number(tones.c)) {
     const rows = [
-      ['راوي وثائقي', 'هادئ ورزين، مناسب للأفلام الوثائقية والسرد التاريخي', 0.62, 0.35, 0.95, 0.95],
-      ['إعلاني حماسي', 'سريع وحيوي، مناسب للإعلانات القصيرة', 0.4, 0.75, 1.1, 1.03],
-      ['بودكاست قريب', 'طبيعي ودافئ كأنك تتحدث لصديق', 0.55, 0.45, 1.0, 1.0],
-      ['درامي عاطفي', 'انفعال عالٍ وإيقاع متدرج للمشاهد الدرامية', 0.35, 0.85, 0.92, 0.97],
-      ['أخبار رسمي', 'محايد وواضح، نطق دقيق للأسماء والأرقام', 0.75, 0.2, 1.02, 1.0],
-      ['كارتوني مرح', 'خفيف ومرح للأطفال والمحتوى الترفيهي', 0.3, 0.8, 1.08, 1.12]
+      ['راوي وثائقي', 'Documentary narrator', 'هادئ ورزين، مناسب للأفلام الوثائقية والسرد التاريخي', 'Calm and steady, made for documentaries and historical narration', 0.62, 0.35, 0.95, 0.95],
+      ['إعلاني حماسي', 'Upbeat ad', 'سريع وحيوي، مناسب للإعلانات القصيرة', 'Fast and lively, made for short ads', 0.4, 0.75, 1.1, 1.03],
+      ['بودكاست قريب', 'Close podcast', 'طبيعي ودافئ كأنك تتحدث لصديق', 'Natural and warm, like talking to a friend', 0.55, 0.45, 1.0, 1.0],
+      ['درامي عاطفي', 'Emotional drama', 'انفعال عالٍ وإيقاع متدرج للمشاهد الدرامية', 'High emotion and a building pace for dramatic scenes', 0.35, 0.85, 0.92, 0.97],
+      ['أخبار رسمي', 'Formal news', 'محايد وواضح، نطق دقيق للأسماء والأرقام', 'Neutral and clear, precise on names and numbers', 0.75, 0.2, 1.02, 1.0],
+      ['كارتوني مرح', 'Playful cartoon', 'خفيف ومرح للأطفال والمحتوى الترفيهي', 'Light and playful for kids and entertainment', 0.3, 0.8, 1.08, 1.12]
     ];
-    for (const [n, d, st, sy, sp, pi] of rows) {
-      await prepare(env, 'INSERT INTO tones(id,name_ar,description,stability,style,speed,pitch,created_at) VALUES(?,?,?,?,?,?,?,?)')
-        .run(id('tone'), n, d, st, sy, sp, pi, now());
+    for (const [n, ne, d, de, st, sy, sp, pi] of rows) {
+      await prepare(env, 'INSERT INTO tones(id,name_ar,name_en,description,description_en,stability,style,speed,pitch,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+        .run(id('tone'), n, ne, d, de, st, sy, sp, pi, now());
     }
   }
   const voices = await prepare(env, 'SELECT COUNT(*) c FROM voices WHERE is_library = 1').get();

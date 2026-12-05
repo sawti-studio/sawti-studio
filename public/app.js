@@ -5,6 +5,16 @@ const state = {
   adminTab: 'overview', adminData: {}
 };
 
+const I18N = window.SawtiI18n;
+const isEn = () => (I18N ? I18N.isEn() : false);
+const vname = v => (v ? (isEn() ? (v.name || v.nameAr) : (v.nameAr || v.name)) : '');
+const tname = t => (t ? (isEn() ? (t.name || t.nameAr) : (t.nameAr || t.name)) : '');
+const tdesc = t => (t ? (isEn() ? (t.descriptionEn || t.description) : (t.description || t.descriptionEn)) : '');
+const tagLabel = t => (t ? (isEn() ? (t.name || t.nameAr) : (t.nameAr || t.name)) : '');
+const vstyle = v => (v ? (isEn() ? (v.styleEn || v.style || '') : (v.style || '')) : '');
+
+if (window.SawtiI18n) window.SawtiI18n.initLang();
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const main = $('#main');
 
@@ -58,6 +68,23 @@ $('#auth-switch').addEventListener('click', () => openAuth(authMode === 'login' 
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeAuth));
 $('#auth-modal').addEventListener('click', e => { if (e.target.id === 'auth-modal') closeAuth(); });
 
+/* ---------------- language ---------------- */
+async function switchLang(next) {
+  if (!window.SawtiI18n) return;
+  if (next === window.SawtiI18n.lang()) return;
+  window.SawtiI18n.setLang(next, { reload: false });
+  if (state.me?.user) {
+    api('/api/me/lang', { method: 'POST', body: JSON.stringify({ lang: next }) })
+      .then(() => { state.me.lang = next; })
+      .catch(() => {});
+  }
+  renderChrome();
+  route();
+}
+document.querySelectorAll('[data-lang-btn]').forEach(b => {
+  b.addEventListener('click', () => switchLang(b.dataset.langBtn));
+});
+
 $('#auth-form').addEventListener('submit', async e => {
   e.preventDefault();
   const fd = new FormData(e.target);
@@ -65,7 +92,9 @@ $('#auth-form').addEventListener('submit', async e => {
   const btn = $('#auth-submit');
   btn.disabled = true;
   try {
-    await api(authMode === 'login' ? '/api/auth/login' : '/api/auth/signup', { method: 'POST', body: JSON.stringify(body) });
+    const payload = { ...body };
+    if (window.SawtiI18n) payload.lang = window.SawtiI18n.lang();
+    await api(authMode === 'login' ? '/api/auth/login' : '/api/auth/signup', { method: 'POST', body: JSON.stringify(payload) });
     closeAuth();
     e.target.reset();
     await boot();
@@ -86,6 +115,10 @@ async function logout() {
 /* ---------------- boot ---------------- */
 async function boot() {
   state.me = await api('/api/me');
+  if (state.me.user && state.me.lang && window.SawtiI18n && state.me.lang !== window.SawtiI18n.lang()) {
+    window.SawtiI18n.setLang(state.me.lang, { reload: false });
+    document.querySelectorAll('[data-lang-btn]').forEach(b => b.classList.toggle('on', b.dataset.langBtn === state.me.lang));
+  }
   if (state.me.user) {
     const [v, t, h, g] = await Promise.all([api('/api/voices'), api('/api/tones'), api('/api/history'), api('/api/tags')]);
     state.voices = v.voices;
@@ -106,6 +139,8 @@ async function boot() {
 
 function renderChrome() {
   const u = state.me?.user;
+  const brand = document.querySelector('.brand strong');
+  if (brand) brand.innerHTML = isEn() ? 'Sawti <em>Studio</em>' : 'صوتي <em>ستوديو</em>';
   $('#nav-admin').hidden = !(u && u.role === 'admin');
   const box = $('#user-box');
   if (u) {
@@ -187,9 +222,9 @@ function viewStudio() {
 
       <div class="card">
         <h2>٢. النبرة</h2>
-        <p class="hint">${tone ? esc(tone.description) : 'اختر نبرة الأداء'}</p>
+        <p class="hint">${tone ? esc(tdesc(tone)) : 'اختر نبرة الأداء'}</p>
         <div class="chips" id="tone-chips">
-          ${state.tones.map(t => `<button class="chip ${t.id === state.selectedTone ? 'on' : ''}" data-tone="${t.id}">${esc(t.nameAr)}</button>`).join('')}
+          ${state.tones.map(t => `<button class="chip ${t.id === state.selectedTone ? 'on' : ''}" data-tone="${t.id}">${esc(tname(t))}</button>`).join('')}
         </div>
         <div class="tone-facts" id="tone-facts">${tone ? `
           <div><small>الثبات</small><b class="mono">${tone.stability}</b></div>
@@ -198,8 +233,8 @@ function viewStudio() {
           <div><small>الطبقة</small><b class="mono">${tone.pitch}</b></div>` : ''}</div>
         <div class="picked-voice">
           <small>الصوت المختار</small>
-          <b>${esc(v ? v.nameAr : '—')}</b>
-          <span>${esc(v ? (v.style || dialectName(v.dialect)) : '')}</span>
+          <b>${esc(v ? vname(v) : '—')}</b>
+          <span>${esc(v ? (vstyle(v) || dialectName(v.dialect)) : '')}</span>
         </div>
       </div>
     </div>
@@ -223,7 +258,7 @@ function viewStudio() {
           </div>
         </div>
         <div class="chips" id="tag-library">
-          ${state.tagLibrary.map(t => `<button type="button" class="chip tag-add" data-tag="${t.id}" title="${esc(t.hint)}">${esc(t.nameAr)}</button>`).join('')}
+          ${state.tagLibrary.map(t => `<button type="button" class="chip tag-add" data-tag="${t.id}" title="${esc(t.hint)}">${esc(tname(t))}</button>`).join('')}
         </div>
         <div class="tag-applied" id="tag-applied">${appliedTagsHtml()}</div>
         <div id="tag-proposals"></div>
@@ -287,14 +322,14 @@ function viewStudio() {
 
 function tagName(id) {
   const t = state.tagLibrary.find(x => x.id === id);
-  return t ? t.nameAr : id;
+  return t ? tagLabel(t) : id;
 }
 
 const TAG_MARKER = /\[([^\[\]]{1,24})\]/g;
 
 function tagByName(label) {
   const t = String(label || '').trim();
-  return state.tagLibrary.find(x => x.nameAr === t) || state.tagLibrary.find(x => x.id.toLowerCase() === t.toLowerCase()) || null;
+  return state.tagLibrary.find(x => x.nameAr === t || x.name === t) || state.tagLibrary.find(x => x.id.toLowerCase() === t.toLowerCase()) || null;
 }
 
 function editorTagTokens(text) {
@@ -319,7 +354,7 @@ function appliedTagsHtml() {
     const before = text.slice(0, t.start);
     const line = before.split('\n').length;
     const after = text.slice(t.end, t.end + 26).trim();
-    const note = state.autoNote && state.autoNote.items.find(x => x.nameAr === t.label || x.marker === `[${t.label}]`);
+    const note = state.autoNote && state.autoNote.items.find(x => x.nameAr === t.label || x.name === t.label || x.marker === `[${t.label}]`);
     return `<span class="tag-chip" title="${esc(note ? 'السبب: ' + note.reason : t.label)}">
       <b>${esc(t.label)}</b>
       <small>سطر ${line}${after ? ' · «' + esc(after) + (text.length > t.end + 26 ? '…' : '') + '»' : ''}</small>
@@ -364,8 +399,8 @@ function insertMarker(marker, at) {
 function addTag(tagId) {
   const tag = state.tagLibrary.find(t => t.id === tagId);
   if (!tag) return;
-  insertMarker(`[${tag.nameAr}]`);
-  toast(`أُضيف وسم [${tag.nameAr}] إلى النص`, 'ok');
+  insertMarker(`[${tagLabel(tag)}]`);
+  toast(`أُضيف وسم [${tagLabel(tag)}] إلى النص`, 'ok');
 }
 
 function removeMarker(index) {
@@ -397,10 +432,17 @@ async function autoTags() {
     }
     const before = ed.value;
     /* insert from the end so earlier positions stay valid */
+    const localTag = p => state.tagLibrary.find(x => x.id === p.tagId);
     [...props].sort((a, b) => b.rawPosition - a.rawPosition)
-      .forEach(p => insertMarker(p.marker || `[${p.nameAr}]`, p.rawPosition));
+      .forEach(p => {
+        const t = localTag(p);
+        insertMarker(`[${t ? tagLabel(t) : (p.nameAr || p.tagId)}]`, p.rawPosition);
+      });
     state.autoUndo = { before, count: props.length };
-    state.autoNote = { count: props.length, items: props.map(p => ({ marker: p.marker, reason: p.reason, nameAr: p.nameAr })) };
+    state.autoNote = { count: props.length, items: props.map(p => {
+      const t = localTag(p);
+      return { marker: `[${t ? tagLabel(t) : p.nameAr}]`, reason: p.reason, nameAr: p.nameAr, name: t ? t.name : '' };
+    }) };
     renderAutoNote();
     toast(`أُضيف ${props.length} وسماً — عدّلها أو احذفها من النص كأي نص`, 'ok');
   } catch (e) {
@@ -452,7 +494,7 @@ function renderResult(out) {
         <a class="btn ghost" href="${out.url}" download>تنزيل الملف</a>
       </div>
       <audio controls autoplay src="${out.url}"></audio>
-      ${out.tags && out.tags.length ? `<div class="tag-row">${out.tags.map(t => `<span class="tag-chip static"><b>${esc(t.nameAr)}</b></span>`).join('')}</div>` : ''}
+      ${out.tags && out.tags.length ? `<div class="tag-row">${out.tags.map(t => `<span class="tag-chip static"><b>${esc(isEn() ? (state.tagLibrary.find(x => x.id === t.tagId) || {}).name || t.nameAr : t.nameAr)}</b></span>`).join('')}</div>` : ''}
       <div class="result-foot">
         <span>المتبقي من حصتك اليوم ${out.remaining} حرف</span>
         ${out.failover && out.failover.length ? '<span class="pill ok">تم التحويل تلقائياً إلى محرك الاحتياط</span>' : ''}
@@ -466,8 +508,8 @@ function voiceCards() {
   if (!list.length) return `<div class="empty" style="grid-column:1/-1">لا أصوات في هذه اللهجة بعد. أضف أصواتاً من لوحة التحكم.</div>`;
   return list.map(v => `
     <button class="voice ${v.id === state.selectedVoice ? 'on' : ''}" data-voice="${v.id}">
-      <div class="vname">${esc(v.nameAr)}</div>
-      <div class="vstyle">${esc(v.style || '')}</div>
+      <div class="vname">${esc(vname(v))}</div>
+      <div class="vstyle">${esc(vstyle(v))}</div>
       <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : dialectName(v.dialect)}</span>
     </button>`).join('');
 }
@@ -517,7 +559,7 @@ function historyList(items, compact) {
       <div style="flex:1;min-width:0">
         <div class="htext">${esc(h.text)}</div>
         <div class="hmeta">${esc(h.voiceName || '')} · ${h.chars} حرفاً · ${new Date(h.createdAt).toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}${h.status === 'error' ? ' · فشل' : ''}</div>
-        ${h.tags && h.tags.length ? `<div class="tag-row">${h.tags.map(t => `<span class="tag-chip static"><b>${esc(t.nameAr)}</b></span>`).join('')}</div>` : ''}
+        ${h.tags && h.tags.length ? `<div class="tag-row">${h.tags.map(t => `<span class="tag-chip static"><b>${esc(isEn() ? (state.tagLibrary.find(x => x.id === t.tagId) || {}).name || t.nameAr : t.nameAr)}</b></span>`).join('')}</div>` : ''}
       </div>
       ${h.url ? `<audio controls preload="none" src="${h.url}" style="width:${compact ? 150 : 220}px"></audio>` : ''}
     </div>`).join('')}</div>`;
@@ -538,8 +580,8 @@ function viewLibrary() {
       <div class="chips" style="margin-top:8px" id="lib-genders">${GENDERS.map(([c, l]) => `<button class="chip ${g === c ? 'on' : ''}" data-gender="${c}">${l}</button>`).join('')}</div>
       <div class="voice-grid" style="margin-top:16px">${list.map(v => `
         <button class="voice ${v.id === state.selectedVoice ? 'on' : ''}" data-use="${v.id}">
-          <div class="vname">${esc(v.nameAr)}</div>
-          <div class="vstyle">${esc(v.style || '')}</div>
+          <div class="vname">${esc(vname(v))}</div>
+          <div class="vstyle">${esc(vstyle(v))}</div>
           <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'صوتك المستنسخ' : v.provider === 'demo' ? 'تجريبي' : dialectName(v.dialect)}</span>
         </button>`).join('') || `<div class="empty" style="grid-column:1/-1">لا نتائج</div>`}</div>
     </div>`;
@@ -655,7 +697,7 @@ function engineLabel() {
   const e = state.me?.engine || {};
   const active = Object.entries(e).find(([, v]) => v.ready && v.label) || [];
   const cl = state.me?.cloneEngine || 'demo';
-  const map = { demo: 'تجريبي', gemini: 'Gemini TTS', elevenlabs: 'ElevenLabs', minimax: 'MiniMax' };
+  const map = { demo: isEn() ? 'Demo' : 'تجريبي', gemini: 'Gemini TTS', elevenlabs: 'ElevenLabs', minimax: 'MiniMax' };
   return map[cl] || cl;
 }
 
@@ -724,7 +766,7 @@ async function viewAdmin() {
         <h2>الأصوات الحالية</h2>
         <table><thead><tr><th>الاسم</th><th>المحرك</th><th>الاحتياط</th><th>اللهجة</th><th>النوع</th><th></th></tr></thead><tbody>
         ${v.voices.map(x => `<tr>
-          <td>${esc(x.nameAr)} ${x.mine ? '<span class="pill">مستنسخ</span>' : ''}</td>
+          <td>${esc(vname(x))} ${x.mine ? '<span class="pill">مستنسخ</span>' : ''}</td>
           <td>${esc(x.provider)}</td>
           <td>${x.fallbackProvider ? `<span class="pill ok">${esc(x.fallbackProvider)}</span>` : '<span class="pill">—</span>'}</td>
           <td>${dialectName(x.dialect)}</td>
@@ -783,7 +825,7 @@ async function viewAdmin() {
         <h2>النبرات</h2>
         <table><thead><tr><th>الاسم</th><th>الوصف</th><th>ثبات</th><th>تعبير</th><th>سرعة</th><th>طبقة</th><th></th></tr></thead><tbody>
         ${t.tones.map(x => `<tr>
-          <td><b>${esc(x.nameAr)}</b></td><td class="hint">${esc(x.description)}</td>
+          <td><b>${esc(tname(x))}</b></td><td class="hint">${esc(tdesc(x))}</td>
           <td class="mono">${x.stability}</td><td class="mono">${x.style}</td><td class="mono">${x.speed}</td><td class="mono">${x.pitch}</td>
           <td><button class="btn danger" data-deltone="${x.id}">حذف</button></td>
         </tr>`).join('')}
