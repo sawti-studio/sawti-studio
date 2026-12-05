@@ -733,3 +733,15 @@ h3{font-size:1rem}
   .ws,.page-head,.card{min-width:0}
   .brand>div{min-width:0}
 }
+
+/* daily quota as two rings: no words on screen, colour carries the meaning */
+.quota.rings{display:flex;justify-content:space-around;align-items:center;gap:10px;padding:10px 8px}
+.ring-wrap{position:relative;width:64px;height:64px;display:grid;place-items:center;outline:none}
+.ring-svg{position:absolute;inset:0;width:64px;height:64px;transform:rotate(-90deg)}
+.ring-track{fill:none;stroke:rgba(245,241,234,.14);stroke-width:4.5}
+.ring-fill{fill:none;stroke:#B388FF;stroke-width:4.5;stroke-linecap:round;stroke-dasharray:113.1;stroke-dashoffset:113.1;transition:stroke-dashoffset .5s ease,stroke .3s ease}
+.ring-wrap.warn .ring-fill{stroke:#D4A853}
+.ring-wrap.full .ring-fill{stroke:#E5484D}
+.ring-num{position:relative;font-size:.52rem;letter-spacing:-.2px;direction:ltr;unicode-bidi:isolate;color:var(--ivory);font-variant-numeric:tabular-nums;line-height:1}
+.ring-wrap.full .ring-num{color:#E5484D}
+.ring-wrap:focus .ring-tip,.ring-wrap:active .ring-tip{opacity:1}

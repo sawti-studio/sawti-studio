@@ -83,8 +83,8 @@ function voiceRow(v, owner, engineHint) {
     styleEn: v.style_en || STYLE_EN[v.style] || v.style,
     provider: engine, ownProvider: v.provider, fallbackProvider: v.fallback_provider || '', fallbackVoiceId: v.fallback_voice_id || '',
     geminiVoiceId: v.gemini_voice_id || '',
-    sampleUrl: v.sample_url, mine: !!owner && v.owner_id === owner, library: !!v.is_library,
-    hasPreview: !!v.preview_audio
+    sampleUrl: v.sample_url, mine: !!owner && v.owner_id === owner, library: !!v.is_library, scoped: !!v.owner_id,
+    hasPreview: !!(v.preview_audio || v.clone_sample)
   };
 }
 function ownerEmails(env) {
@@ -474,7 +474,10 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     if (!v.is_library && v.owner_id !== user.id) return json({ error: 'غير متاح' }, 403);
     if (v.owner_id) {
       const c = await prep(env, 'SELECT sample_path FROM clones WHERE voice_id = ?').get(vid);
-      if (c && c.sample_path) return json({ url: c.sample_path, cached: true });
+      if (c && c.sample_path) {
+        const su = String(c.sample_path);
+        return json({ url: su.startsWith('/') ? su : '/audio/' + su, cached: true });
+      }
     }
     const pr = await prep(env, 'SELECT audio_id FROM voice_previews WHERE voice_id = ?').get(vid);
     if (pr && pr.audio_id) return json({ url: '/audio/' + pr.audio_id, cached: true });
@@ -807,7 +810,7 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
     const user = await userFromRequest(env, req);
     if (!user) return json({ error: 'سجّل الدخول أولاً' }, 401);
     /* the account's own voice (its clone) sits at the top of its own library */
-    const rows = await prep(env, "SELECT v.*, (SELECT p.audio_id FROM voice_previews p WHERE p.voice_id = v.id) AS preview_audio FROM voices v WHERE v.status = 'active' AND (v.is_library = 1 OR v.owner_id = ?) ORDER BY CASE WHEN v.owner_id = ? THEN 0 ELSE 1 END ASC, v.is_library DESC, v.sort ASC, v.name_ar ASC").all(user.id, user.id);
+    const rows = await prep(env, "SELECT v.*, (SELECT p.audio_id FROM voice_previews p WHERE p.voice_id = v.id) AS preview_audio, (SELECT c.sample_path FROM clones c WHERE c.voice_id = v.id) AS clone_sample FROM voices v WHERE v.status = 'active' AND (v.is_library = 1 OR v.owner_id = ?) ORDER BY CASE WHEN v.owner_id = ? THEN 0 ELSE 1 END ASC, v.is_library DESC, v.sort ASC, v.name_ar ASC").all(user.id, user.id);
     const kk = await keyringFor(env, user);
     return json({
       voices: rows.map(v => voiceRow(v, user.id, (providers.enginePlan(env, v, kk)[0]) || 'demo')),
@@ -994,9 +997,10 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       }
       const voiceId = id('v');
       await prep(env, `INSERT INTO voices(id,name,name_ar,dialect,gender,style,provider,provider_voice_id,fallback_provider,fallback_voice_id,is_library,owner_id,status,sort,created_at)
-                  VALUES(?,?,?,?,?,?,?,?,?,?,0,?,'active',1,?)`)
+                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'active',1,?)`)
         .run(voiceId, voiceName, voiceName, String(form.get('dialect') || 'eg'), String(form.get('gender') || 'male'), 'صوت مستنسخ',
-          result.provider, result.providerVoiceId, fallback.provider, fallback.providerVoiceId, user.id, now());
+          result.provider, result.providerVoiceId, fallback.provider, fallback.providerVoiceId,
+          user.role === 'admin' ? 1 : 0, user.id, now());
       await prep(env, `INSERT INTO clones(id,user_id,voice_id,provider,provider_voice_id,sample_path,sample_seconds,consent_at,created_at)
                   VALUES(?,?,?,?,?,?,?,?,?)`)
         .run(id('c'), user.id, voiceId, result.provider, result.providerVoiceId, '', seconds, now(), now());
@@ -1148,11 +1152,12 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       const v = await prep(env, 'SELECT * FROM voices WHERE id = ?').get(mm[1]);
       if (!v) return json({ error: 'صوت غير موجود' }, 404);
       const b = await req.json().catch(() => ({}));
-      await prep(env, `UPDATE voices SET name=?, name_ar=?, dialect=?, gender=?, style=?, provider=?, provider_voice_id=?, fallback_provider=?, fallback_voice_id=?, sample_url=?, status=?, sort=? WHERE id=?`)
+      const lib = b.isLibrary === undefined ? (v.is_library ? 1 : 0) : (Number(b.isLibrary) ? 1 : 0);
+      await prep(env, `UPDATE voices SET name=?, name_ar=?, dialect=?, gender=?, style=?, provider=?, provider_voice_id=?, fallback_provider=?, fallback_voice_id=?, sample_url=?, status=?, sort=?, is_library=? WHERE id=?`)
         .run(b.name ?? v.name, b.nameAr ?? v.name_ar, b.dialect ?? v.dialect, b.gender ?? v.gender, b.style ?? v.style,
           b.provider ?? v.provider, b.providerVoiceId ?? v.provider_voice_id,
           b.fallbackProvider ?? v.fallback_provider, b.fallbackVoiceId ?? v.fallback_voice_id,
-          b.sampleUrl ?? v.sample_url, b.status ?? v.status, Number.isFinite(+b.sort) ? +b.sort : v.sort, v.id);
+          b.sampleUrl ?? v.sample_url, b.status ?? v.status, Number.isFinite(+b.sort) ? +b.sort : v.sort, lib, v.id);
       return json({ ok: true });
     }
     if (mm && method === 'DELETE') {
@@ -1160,18 +1165,6 @@ ${isPriv ? PRIVACY_AR : TERMS_AR}<hr><div class="en">${isPriv ? PRIVACY_EN : TER
       if (!v) return json({ error: 'صوت غير موجود' }, 404);
       await prep(env, "UPDATE voices SET status='archived' WHERE id = ?").run(v.id);
       return json({ ok: true });
-    }
-    /* remove a voice the owner does not want in the library (a bad clone, a test) */
-    let mv = m(/^\/api\/admin\/voices\/([^/]+)$/);
-    if (mv && method === 'DELETE') {
-      const u = await userFromRequest(env, req);
-      if (!u || u.role !== 'admin') return json({ error: 'غير مصرح' }, 403);
-      const v = await prep(env, 'SELECT id, name FROM voices WHERE id = ?').get(mv[1]);
-      if (!v) return json({ error: 'الصوت غير موجود' }, 404);
-      await prep(env, 'DELETE FROM clones WHERE voice_id = ?').run(v.id);
-      await prep(env, 'DELETE FROM voice_previews WHERE voice_id = ?').run(v.id);
-      await prep(env, 'DELETE FROM voices WHERE id = ?').run(v.id);
-      return json({ ok: true, deleted: v.name });
     }
     if (path === '/api/admin/voices/preset/gemini' && method === 'POST') {
       const presets = [

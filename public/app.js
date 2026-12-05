@@ -197,8 +197,9 @@ function quotaMenuHtml() {
         <span class="um-title"><i class="dot"></i>${isEn() ? 'Daily quota balance' : 'رصيد الكوتا اليومي'}</span>
         <span class="um-pill ${unlim ? 'unlim' : 'on'}">${unlim ? (isEn() ? 'Unlimited' : 'غير محدود') : (isEn() ? 'Active' : 'نشط')}</span>
       </div>
-      <div class="um-row"><span>${isEn() ? 'Characters left today' : 'باقي لك النهارده'}</span><b class="mono">${unlim ? '∞' : `${fmtNum(q.chars.left)} من ${fmtNum(q.chars.limit)} حرف`}</b></div>
+      <div class="um-row"><span>${isEn() ? 'Characters today' : 'حروف النهارده'}</span><b class="mono">${unlim ? '∞' : (isEn() ? `${fmtNum(q.chars.left)} of ${fmtNum(q.chars.limit)} left` : `باقي ${fmtNum(q.chars.left)} من ${fmtNum(q.chars.limit)}`)}</b></div>
       <div class="bar um-bar"><span style="width:${pct}%"></span></div>
+      ${q.gens ? `<div class="um-row"><span>${isEn() ? 'Generations today' : 'توليدات النهارده'}</span><b class="mono">${unlim ? '∞' : (isEn() ? `${fmtNum(q.gens.left)} of ${fmtNum(q.gens.limit)} left` : `باقي ${fmtNum(q.gens.left)} من ${fmtNum(q.gens.limit)}`)}</b></div>` : ''}
       ${q.gemini.left <= 3 ? `<div class="um-row um-sub warn"><span>${isEn() ? 'Gemini requests left' : 'طلبات Gemini المتبقية'}</span><b class="mono">${q.gemini.left} / ${q.gemini.limit}</b></div>` : ''}
       <div class="um-row um-sub"><span>${isEn() ? 'Daily reset' : 'التجديد اليومي'}</span><b class="mono" id="um-reset">${isEn() ? 'in ' : 'بعد '}${resetIn(q.resetAt)}</b></div>
     </div>
@@ -245,17 +246,28 @@ function renderChrome() {
     const qq = state.me.quota;
     if (qq) {
       q.hidden = false;
-      $('#quota-text').textContent = qq.unlimited ? '∞' : `${fmtNum(qq.chars.left)} / ${fmtNum(qq.chars.limit)}`;
-      $('#quota-bar').style.width = qq.unlimited ? '100%' : Math.max(0, Math.min(100, qq.chars.limit ? (qq.chars.left / qq.chars.limit) * 100 : 0)) + '%';
-      const ql = $('#quota-label');
-      if (ql) ql.textContent = isEn() ? 'Characters today' : 'حروف النهارده';
-      const qt2 = $('#quota-text2'), qb2 = $('#quota-bar2'), ql2 = $('#quota-label2');
-      if (qt2 && qq.gens) {
-        qt2.textContent = qq.unlimited ? '∞' : `${fmtNum(qq.gens.left)} / ${fmtNum(qq.gens.limit)}`;
-        if (qb2) qb2.style.width = qq.unlimited ? '100%' : Math.max(0, Math.min(100, qq.gens.limit ? (qq.gens.left / qq.gens.limit) * 100 : 0)) + '%';
-        if (ql2) ql2.textContent = isEn() ? 'Videos today' : 'فيديوهات النهارده';
-        qt2.style.color = (!qq.unlimited && qq.gens.left <= 0) ? 'var(--gold)' : '';
-      }
+      const C = 113.1;
+      const paintRing = (arcId, textId, tipId, part, words) => {
+        const arc = document.getElementById(arcId), num = document.getElementById(textId);
+        if (!arc || !num) return;
+        const wrap = arc.closest('.ring-wrap');
+        if (qq.unlimited || !part) {
+          num.textContent = '∞';
+          arc.style.strokeDashoffset = '0';
+          if (wrap) wrap.classList.remove('warn', 'full');
+          return;
+        }
+        const limit = Math.max(1, part.limit), left = Math.max(0, part.left);
+        const used = Math.min(1, Math.max(0, 1 - left / limit));
+        arc.style.strokeDashoffset = String(C * (1 - used));
+        num.textContent = fmtNum(left) + ' / ' + fmtNum(limit);
+        if (wrap) {
+          wrap.classList.toggle('full', left <= 0);
+          wrap.classList.toggle('warn', left > 0 && used >= 0.8);
+        }
+      };
+      paintRing('ring-chars', 'quota-text', 'ring-tip-chars', qq.chars, { ar: 'حروف', en: 'Characters' });
+      paintRing('ring-gens', 'quota-text2', 'ring-tip-gens', qq.gens, { ar: 'توليدات', en: 'Generations' });
     } else {
       q.hidden = true;
     }
@@ -272,6 +284,8 @@ function renderChrome() {
 
 /* ---------------- routing ---------------- */
 const routes = { studio: viewStudio, library: viewLibrary, voice: viewVoice, clone: viewClone, history: viewHistory, settings: viewSettings, admin: viewAdmin };
+const loc = () => (window.SawtiI18n && window.SawtiI18n.isEn()) ? 'en-GB' : 'ar-EG';
+
 function route() {
   const name = (location.hash.replace('#/', '') || 'studio').split('?')[0];
   const view = routes[name] || viewStudio;
@@ -803,7 +817,7 @@ function bindEnhancePanel() {
 function renderResult(out) {
   const slot = document.getElementById('result');
   if (!slot) return;
-  const when = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  const when = new Date().toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' });
   const ext = String(out.url || '').split('.').pop() || 'wav';
   const d0 = new Date();
   const p2 = n => String(n).padStart(2, '0');
@@ -899,7 +913,7 @@ function voiceCards() {
       ${v.hasPreview || v.mine ? `<span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>` : ''}
       <div class="vname">${esc(vname(v))}</div>
       <div class="vstyle">${esc(vstyle(v))}</div>
-      <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'Developer' : v.provider === 'demo' ? 'Demo' : gLabel(v) + ' · ' + dialectName(v.dialect)}</span>
+      <span class="vtag ${v.mine ? 'clone' : v.dialect ? '' : 'demo'}">${v.mine ? 'Developer' : v.dialect ? gLabel(v) + ' · ' + dialectName(v.dialect) : 'Demo'}</span>
     </button>`).join('');
 }
 
@@ -938,8 +952,8 @@ async function generate() {
     const n = [...text].length;
     if (q.gens && q.gens.left <= 0) {
       return toast(isEn()
-        ? `Daily generation limit reached: ${q.gens.limit} videos. It resets at 10:00 Cairo time.`
-        : `وصلت حد التوليدات اليومي: ${q.gens.limit} فيديوهات. يتجدد الرصيد الساعة 10:00 صباحاً بتوقيت القاهرة.`, 'err');
+        ? `Daily generation limit reached: ${q.gens.limit} generations. It resets at 10:00 Cairo time.`
+        : `وصلت حد التوليدات اليومي: ${q.gens.limit} توليدات. يتجدد الرصيد الساعة 10:00 صباحاً بتوقيت القاهرة.`, 'err');
     }
     if (q.chars && q.chars.left < n) {
       return toast(isEn()
@@ -1009,7 +1023,7 @@ function historyList(items, compact) {
     <div class="hitem">
       <div style="flex:1;min-width:0">
         <div class="htext">${esc(h.text)}</div>
-        <div class="hmeta">${esc(h.voiceName || '')} · ${h.chars} حرفاً · ${new Date(h.createdAt).toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}${h.status === 'error' ? ' · فشل' : ''}</div>
+        <div class="hmeta">${esc(h.voiceName || '')} · ${h.chars} حرفاً · ${new Date(h.createdAt).toLocaleString(loc(), { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}${h.status === 'error' ? ' · فشل' : ''}</div>
         ${h.tags && h.tags.length ? `<div class="tag-row">${h.tags.map(t => `<span class="tag-chip static"><b>${esc(isEn() ? (state.tagLibrary.find(x => x.id === t.tagId) || {}).name || t.nameAr : t.nameAr)}</b></span>`).join('')}</div>` : ''}
       </div>
       ${h.url ? `<audio controls preload="none" src="${h.url}" style="width:${compact ? 150 : 220}px"></audio>` : ''}
@@ -1037,7 +1051,7 @@ function viewLibrary() {
           ${v.hasPreview || v.mine ? `<span class="play-btn" data-preview="${v.id}" role="button" tabindex="0" title="${isEn() ? 'Play a sample' : 'اسمع عينة'}">▶</span>` : ''}
           <div class="vname">${esc(vname(v))}</div>
           <div class="vstyle">${esc(vstyle(v))}</div>
-          <span class="vtag ${v.mine ? 'clone' : v.provider === 'demo' ? 'demo' : ''}">${v.mine ? 'Developer' : v.provider === 'demo' ? 'Demo' : dialectName(v.dialect)}</span>
+          <span class="vtag ${v.mine ? 'clone' : v.dialect ? '' : 'demo'}">${v.mine ? 'Developer' : v.dialect ? dialectName(v.dialect) : 'Demo'}</span>
         </button>`).join('') || `<div class="empty" style="grid-column:1/-1">لا نتائج</div>`}</div>
     </div>`;
   $('#lib-dialects').onclick = e => { const b = e.target.closest('[data-dialect]'); if (b) { state.dialect = b.dataset.dialect; viewLibrary(); } };
@@ -1059,7 +1073,7 @@ function cloneCard(v) {
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div>
         <h2 style="margin:0">${esc(name)}</h2>
-        <p class="hint" style="margin:6px 0 0">${clone.createdAt ? `استُنسخ في ${new Date(clone.createdAt).toLocaleString('ar-EG')}` : ''}</p>
+        <p class="hint" style="margin:6px 0 0">${clone.createdAt ? `استُنسخ في ${new Date(clone.createdAt).toLocaleString(loc())}` : ''}</p>
       </div>
       <span class="pill ok">${isEn() ? 'ready' : 'جاهز'}</span>
     </div>
@@ -1677,7 +1691,7 @@ async function viewAdmin() {
           <div class="stat"><b>${o.voices}</b><small>صوت في المكتبة</small></div>
           <div class="stat"><b>${o.clones}</b><small>استنساخ</small></div>
           <div class="stat"><b>${o.generations}</b><small>تعليق مُنتج</small></div>
-          <div class="stat"><b>${o.chars.toLocaleString('ar-EG')}</b><small>حرف تم توليده</small></div>
+          <div class="stat"><b>${o.chars.toLocaleString(loc())}</b><small>حرف تم توليده</small></div>
           <div class="stat"><b>${o.todayCount}</b><small>تعليق اليوم</small></div>
         </div>
       </div>
@@ -1716,13 +1730,14 @@ async function viewAdmin() {
       </div>
       <div class="card">
         <h2>الأصوات الحالية</h2>
-        <table><thead><tr><th>الاسم</th><th>المحرك</th><th>الاحتياط</th><th>اللهجة</th><th>النوع</th><th></th></tr></thead><tbody>
+        <table><thead><tr><th>الاسم</th><th>المحرك</th><th>الاحتياط</th><th>اللهجة</th><th>النوع</th><th>الظهور</th><th></th></tr></thead><tbody>
         ${v.voices.map(x => `<tr>
           <td>${esc(vname(x))} ${x.mine ? '<span class="pill">مستنسخ</span>' : ''}</td>
           <td>${esc(x.provider)}</td>
           <td>${x.fallbackProvider ? `<span class="pill ok">${esc(x.fallbackProvider)}</span>` : '<span class="pill">—</span>'}</td>
           <td>${dialectName(x.dialect)}</td>
           <td>${x.gender === 'female' ? 'نسائي' : 'رجالي'}</td>
+          <td>${x.scoped ? `<span class="pill ${x.library ? 'ok' : ''}">${x.library ? 'متاح للكل' : 'خاص بي'}</span> <button class="btn ghost" data-vis="${x.id}" data-vis-to="${x.library ? 0 : 1}">${x.library ? 'اخفيه عن الكل' : 'اعرضه للكل'}</button>` : '<span class="pill">—</span>'}</td>
           <td>${x.library ? `<button class="btn danger" data-del="${x.id}">أرشفة</button>` : '<span class="pill">—</span>'}</td>
         </tr>`).join('')}
         </tbody></table>
@@ -1752,6 +1767,13 @@ async function viewAdmin() {
       try { const r = await api('/api/admin/voices/preset/gemini', { method: 'POST' }); toast(`أُضيف ${r.added} صوتاً`, 'ok'); await boot(); viewAdmin(); }
       catch (e) { toast(e.message, 'err'); }
     };
+    body.querySelectorAll('[data-vis]').forEach(b => b.onclick = async () => {
+      try {
+        await api('/api/admin/voices/' + b.dataset.vis, { method: 'PATCH', body: JSON.stringify({ isLibrary: Number(b.dataset.visTo) }) });
+        toast(b.dataset.visTo === '1' ? 'الصوت بقى متاح للكل' : 'الصوت بقى خاص بيك', 'ok');
+        await boot(); viewAdmin();
+      } catch (e) { toast(e.message, 'err'); }
+    });
     body.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       if (!confirm('أرشفة هذا الصوت؟')) return;
       await api('/api/admin/voices/' + b.dataset.del, { method: 'DELETE' }).catch(e => toast(e.message, 'err'));
@@ -1809,9 +1831,9 @@ async function viewAdmin() {
         <table><thead><tr><th>الاسم</th><th>البريد</th><th>التسجيل</th><th>IP التسجيل</th><th>آخر نشاط</th><th>توليدات</th><th>الدور</th><th>المفاتيح</th><th>استنساخ</th><th>الحالة</th><th></th></tr></thead><tbody>
         ${u.users.map(x => `<tr>
           <td>${esc(x.name)}</td><td dir="ltr" style="font-size:12px">${esc(x.email)}</td>
-          <td class="hint">${x.createdAt ? new Date(x.createdAt).toLocaleDateString('ar-EG') : '—'}</td>
+          <td class="hint">${x.createdAt ? new Date(x.createdAt).toLocaleDateString(loc()) : '—'}</td>
           <td dir="ltr" style="font-size:12px">${esc(x.signupIp || '—')}</td>
-          <td dir="ltr" style="font-size:12px">${esc(x.lastSeenIp || '—')}${x.lastSeenAt ? `<div class="hint" style="margin:0">${new Date(x.lastSeenAt).toLocaleString('ar-EG')}</div>` : ''}</td>
+          <td dir="ltr" style="font-size:12px">${esc(x.lastSeenIp || '—')}${x.lastSeenAt ? `<div class="hint" style="margin:0">${new Date(x.lastSeenAt).toLocaleString(loc())}</div>` : ''}</td>
           <td>${x.generations || 0}</td>
           <td><span class="pill ${x.role === 'admin' ? 'ok' : ''}">${x.role === 'admin' ? 'مالك' : 'مستخدم'}</span></td>
           <td>${['gemini', 'elevenlabs', 'minimax'].map(e => {
@@ -1832,7 +1854,7 @@ async function viewAdmin() {
         <p class="hint">${c.clones.length} استنساخاً. إعادة الضبط تسمح للمستخدم بالاستنساخ مرة أخرى.</p>
         ${c.clones.length ? `<table><thead><tr><th>المستخدم</th><th>الصوت</th><th>المحرك</th><th>التاريخ</th><th></th></tr></thead><tbody>
           ${c.clones.map(x => `<tr><td>${esc(x.name)}<div class="hint" style="margin:0" dir="ltr">${esc(x.email)}</div></td>
-            <td>${esc(x.voice)}</td><td>${esc(x.provider)}</td><td class="hint">${new Date(x.createdAt).toLocaleDateString('ar-EG')}</td>
+            <td>${esc(x.voice)}</td><td>${esc(x.provider)}</td><td class="hint">${new Date(x.createdAt).toLocaleDateString(loc())}</td>
             <td><button class="btn danger" data-reset="${x.userId}">إعادة ضبط</button></td></tr>`).join('')}
         </tbody></table>` : '<div class="empty">لا استنساخات بعد</div>'}
       </div>`;
